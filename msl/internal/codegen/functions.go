@@ -1171,25 +1171,11 @@ func (w *Writer) varyingAttribute(b ir.Binding, stage ir.ShaderStage, ty ir.Type
 // there are any arguments with bindings, even if the struct body is empty
 // (e.g., compute shaders with only builtin arguments).
 func (w *Writer) writeEntryPointInputStruct(epIdx int, ep *ir.EntryPoint, fn *ir.Function) (string, bool) {
-	// Check what kinds of inputs we have
-	hasLocationInputs := false
 	hasAnyBindingInputs := false
 	for _, arg := range fn.Arguments {
-		if arg.Binding == nil {
-			continue
+		if arg.Binding != nil {
+			hasAnyBindingInputs = true
 		}
-		hasAnyBindingInputs = true
-		if isVarying(arg.Binding) {
-			hasLocationInputs = true
-		}
-	}
-
-	emitInputStruct := func(structName string, emitFields func()) {
-		w.WriteLine("struct %s {", structName)
-		w.PushIndent()
-		emitFields()
-		w.PopIndent()
-		w.WriteLine("};")
 	}
 
 	epName := w.getName(nameKey{kind: nameKeyEntryPoint, handle1: uint32(epIdx)})
@@ -1197,29 +1183,10 @@ func (w *Writer) writeEntryPointInputStruct(epIdx int, ep *ir.EntryPoint, fn *ir
 	// self.namer.call(&format!("{fun_name}Input"))
 	structName := w.namer.call(epName + "Input")
 
-	if hasLocationInputs {
-		emitInputStruct(structName, func() {
-			for i, arg := range fn.Arguments {
-				if !isVarying(arg.Binding) {
-					continue
-				}
-				argName := w.getName(nameKey{kind: nameKeyFunctionArgument, handle1: uint32(epFuncHandle(epIdx)), handle2: uint32(i)})
-				w.WriteLine("%s;", w.varyingMember(*arg.Binding, ep.Stage, arg.Type, argName))
-			}
-		})
-
-		w.hasVaryings = true
-		return structName, true
-	}
-
-	// Collect ALL struct args without bindings (flattened struct inputs).
-	// Rust naga flattens location members from ALL struct args into a single input struct.
-	type structArgInfo struct {
-		argIdx int
-		st     ir.StructType
-		tyH    ir.TypeHandle
-	}
-	var structArgs []structArgInfo
+	// structs[i] is the type of argument i when it is a struct without a
+	// binding, whose members are flattened; it is empty for any other argument.
+	structs := make([]ir.StructType, len(fn.Arguments))
+	hasStructArgs := false
 	for i, arg := range fn.Arguments {
 		if arg.Binding != nil {
 			continue
@@ -1228,63 +1195,57 @@ func (w *Writer) writeEntryPointInputStruct(epIdx int, ep *ir.EntryPoint, fn *ir
 			continue
 		}
 		if st, ok := w.module.Types[arg.Type].Inner.(ir.StructType); ok {
-			structArgs = append(structArgs, structArgInfo{argIdx: i, st: st, tyH: arg.Type})
+			if !hasStructArgs {
+				// Track first struct arg for reconstruction.
+				w.entryPointInputStructArg = i
+			}
+			structs[i] = st
+			hasStructArgs = true
 		}
 	}
-
-	// Emit empty input struct for entry points with builtin-only arguments
-	// (matching Rust naga behavior), but only if no struct arg will emit it.
-	if hasAnyBindingInputs && len(structArgs) == 0 {
-		emitInputStruct(structName, func() {})
+	if !hasAnyBindingInputs && !hasStructArgs {
+		return "", false
 	}
 
-	if len(structArgs) > 0 {
-		// Track first struct arg for reconstruction.
-		w.entryPointInputStructArg = structArgs[0].argIdx
-
-		// Register names for ALL struct args' members.
-		// Location members get their own namespace (varyings_namer) to avoid
-		// collisions with global names. Builtin members use the global namer.
-		hasLocations := false
-		varyingsNamer := newNamer()
-		for _, sa := range structArgs {
-			for memberIdx, member := range sa.st.Members {
-				key := nameKey{kind: nameKeyStructMember, handle1: uint32(sa.tyH), handle2: uint32(memberIdx)}
-				baseName := w.getName(key)
-
-				isLocation := isVarying(member.Binding)
-				if isLocation {
-					hasLocations = true
-				}
-
-				var freshName string
-				if isLocation {
-					freshName = varyingsNamer.call(baseName)
-				} else {
-					freshName = w.namer.call(baseName)
-				}
-				w.flattenedMemberNames[key] = freshName
+	// Register names for ALL struct args' members.
+	// Location members get their own namespace (varyings_namer) to avoid
+	// collisions with global names. Builtin members use the global namer.
+	varyingsNamer := newNamer()
+	for i, arg := range fn.Arguments {
+		for memberIdx, member := range structs[i].Members {
+			key := nameKey{kind: nameKeyStructMember, handle1: uint32(arg.Type), handle2: uint32(memberIdx)}
+			baseName := w.getName(key)
+			if isVarying(member.Binding) {
+				w.flattenedMemberNames[key] = varyingsNamer.call(baseName)
+			} else {
+				w.flattenedMemberNames[key] = w.namer.call(baseName)
 			}
 		}
-
-		// Emit input struct with location-bound members from ALL struct args.
-		emitInputStruct(structName, func() {
-			for _, sa := range structArgs {
-				for memberIdx, member := range sa.st.Members {
-					if !isVarying(member.Binding) {
-						continue // skip builtins — they become separate params
-					}
-					key := nameKey{kind: nameKeyStructMember, handle1: uint32(sa.tyH), handle2: uint32(memberIdx)}
-					memberName := w.flattenedMemberNames[key]
-					w.WriteLine("%s;", w.varyingMember(*member.Binding, ep.Stage, member.Type, memberName))
-				}
-			}
-		})
-
-		w.hasVaryings = hasLocations
-		return structName, true
 	}
-	return "", false
+
+	// Rust naga flattens the varyings of every argument, a struct argument's
+	// location members and an argument's own location alike, into a single
+	// input struct, in argument order. Builtins become separate params.
+	w.WriteLine("struct %s {", structName)
+	w.PushIndent()
+	for i, arg := range fn.Arguments {
+		if isVarying(arg.Binding) {
+			argName := w.getName(nameKey{kind: nameKeyFunctionArgument, handle1: uint32(epFuncHandle(epIdx)), handle2: uint32(i)})
+			w.WriteLine("%s;", w.varyingMember(*arg.Binding, ep.Stage, arg.Type, argName))
+			w.hasVaryings = true
+		}
+		for memberIdx, member := range structs[i].Members {
+			if !isVarying(member.Binding) {
+				continue
+			}
+			key := nameKey{kind: nameKeyStructMember, handle1: uint32(arg.Type), handle2: uint32(memberIdx)}
+			w.WriteLine("%s;", w.varyingMember(*member.Binding, ep.Stage, member.Type, w.flattenedMemberNames[key]))
+			w.hasVaryings = true
+		}
+	}
+	w.PopIndent()
+	w.WriteLine("};")
+	return structName, true
 }
 
 // writeEntryPointOutputStruct writes the output struct for an entry point.
