@@ -137,3 +137,20 @@ func typeInnerDebug(inner ir.TypeInner) string {
 	}
 	return fmt.Sprintf("%T", inner)
 }
+
+// stageDebug is stage as Rust's Debug prints a ShaderStage.
+func stageDebug(stage ir.ShaderStage) string {
+	switch stage {
+	case ir.StageVertex:
+		return "Vertex"
+	case ir.StageTask:
+		return "Task"
+	case ir.StageMesh:
+		return "Mesh"
+	case ir.StageFragment:
+		return "Fragment"
+	case ir.StageCompute:
+		return "Compute"
+	}
+	return fmt.Sprintf("ShaderStage(%d)", int(stage))
+}

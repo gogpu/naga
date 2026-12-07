@@ -52,6 +52,12 @@ type validator struct {
 	validatedFunctions int
 	errors             []Error
 	context            validationContext
+	// blendSrcTypes are the structs that pass the @blend_src rules and carry
+	// Rust's TypeFlags::IO_SHAREABLE on the struct itself (valid/type.rs:870).
+	blendSrcTypes map[ir.TypeHandle]bool
+	// locationMask holds the locations taken in one direction of the entry
+	// point being validated, Rust's VaryingContext::location_mask.
+	locationMask map[uint32]bool
 }
 
 // validationContext holds current validation context.
@@ -328,6 +334,100 @@ func (v *validator) checkTypeCapabilities(handle ir.TypeHandle, inner ir.TypeInn
 	}
 }
 
+// validateBlendSrcStruct enforces Rust naga's @blend_src type rules
+// (valid/type.rs:710-884): the struct names both sources, each at location 0
+// with an index of 0 or 1, @location appears only on those members, and the
+// two source types are one I/O-shareable type. A struct that passes is
+// recorded as blend-src, Rust's TypeFlags::IO_SHAREABLE on the struct
+// (valid/type.rs:866-870); validateVarying then treats it as one varying.
+func (v *validator) validateBlendSrcStruct(handle ir.TypeHandle, st ir.StructType) {
+	var sources [2]*ir.TypeHandle
+	var nonBlendSrcLocation *uint32
+	for i := range st.Members {
+		m := &st.Members[i]
+		if m.Binding == nil {
+			continue
+		}
+		loc, ok := (*m.Binding).(ir.LocationBinding)
+		if !ok {
+			continue
+		}
+		if loc.BlendSrc == nil {
+			l := loc.Location
+			nonBlendSrcLocation = &l
+			continue
+		}
+		if !v.has(CapDualSourceBlending) {
+			// checkTypeCapabilities reported the capability, and Rust stops
+			// there too (valid/type.rs:718-725).
+			return
+		}
+		blendSrc := *loc.BlendSrc
+		if loc.Location != 0 || blendSrc > 1 {
+			v.typeBlendSrcError(handle, fmt.Sprintf(
+				"`@blend_src` can only be used at location 0, indices 0 and 1. Found `@location(%d) @blend_src(%d)`.",
+				loc.Location, blendSrc))
+			return
+		}
+		if sources[blendSrc] != nil {
+			v.typeBlendSrcError(handle, fmt.Sprintf("Multiple bindings use the same `blend_src` %d", blendSrc))
+			return
+		}
+		ty := m.Type
+		sources[blendSrc] = &ty
+	}
+
+	switch {
+	case sources[0] == nil && sources[1] == nil:
+		return
+	case sources[0] == nil || sources[1] == nil:
+		present := 0
+		if sources[1] != nil {
+			present = 1
+		}
+		v.typeBlendSrcError(handle, fmt.Sprintf(
+			"`@blend_src` structure must specify two sources. Found `@blend_src(%d)` but not `@blend_src(%d)`.",
+			present, 1-present))
+		return
+	}
+
+	if nonBlendSrcLocation != nil {
+		v.typeBlendSrcError(handle, fmt.Sprintf(
+			"Structure using `@blend_src` may not specify `@location` on any other members. Found a binding at `@location(%d)`.",
+			*nonBlendSrcLocation))
+		return
+	}
+	ty0, ty1 := *sources[0], *sources[1]
+	if !v.isValidTypeHandle(ty0) || !v.isValidTypeHandle(ty1) {
+		// A member whose type handle is out of range is reported by the
+		// member checks.
+		return
+	}
+	if !sameTypeInner(v.module.Types[ty0].Inner, v.module.Types[ty1].Inner) {
+		v.typeBlendSrcError(handle, fmt.Sprintf(
+			"Both `@blend_src` structure members must have the same type. `blend_src(0)` has type [%d] and `blend_src(1)` has type [%d].",
+			ty0, ty1))
+		return
+	}
+	if !v.ioShareable(ty0) {
+		v.typeBlendSrcError(handle, fmt.Sprintf(
+			"The type [%d] cannot be used for user-defined entry point inputs or outputs. Only numeric scalars and vectors are allowed.",
+			ty0))
+		return
+	}
+	if v.blendSrcTypes == nil {
+		v.blendSrcTypes = make(map[ir.TypeHandle]bool)
+	}
+	v.blendSrcTypes[handle] = true
+}
+
+// typeBlendSrcError reports a type-level @blend_src rule violation: Rust
+// naga's TypeError::InvalidBlendSrc under ValidationError::Type.
+func (v *validator) typeBlendSrcError(handle ir.TypeHandle, msg string) {
+	v.addError(fmt.Sprintf("Type [%d] '%s' is invalid: Invalid `@blend_src` structure: %s",
+		handle, v.module.Types[handle].Name, msg))
+}
+
 // validateType validates a single type.
 func (v *validator) validateType(handle ir.TypeHandle, typ *ir.Type) {
 	if typ.Inner == nil {
@@ -396,6 +496,8 @@ func (v *validator) validateType(handle ir.TypeHandle, typ *ir.Type) {
 				v.addError(fmt.Sprintf("type %d: struct member %q has circular reference", handle, member.Name))
 			}
 		}
+		// The @blend_src struct rules (Rust valid/type.rs:710-884).
+		v.validateBlendSrcStruct(handle, inner)
 
 	case ir.PointerType:
 		// Base type must exist
@@ -1413,10 +1515,17 @@ func (v *validator) validateEntryPoints() {
 // (valid/interface.rs). The messages are Rust's VaryingError texts.
 func (v *validator) validateVaryings(ep *ir.EntryPoint) {
 	fn := &ep.Function
+	if v.locationMask == nil {
+		v.locationMask = make(map[uint32]bool)
+	}
+	// Rust keeps one location mask per direction (valid/interface.rs:1384,
+	// 1435): an input and an output may share a location.
+	clear(v.locationMask)
 	for i := range fn.Arguments {
 		arg := &fn.Arguments[i]
 		v.validateVarying(ep, fmt.Sprintf("argument %d", i), arg.Type, arg.Binding, false)
 	}
+	clear(v.locationMask)
 	if fn.Result != nil {
 		v.validateVarying(ep, "result", fn.Result.Type, fn.Result.Binding, true)
 	}
@@ -1432,6 +1541,24 @@ func (v *validator) validateVarying(ep *ir.EntryPoint, where string, ty ir.TypeH
 			return
 		}
 		if st, ok := v.module.Types[ty].Inner.(ir.StructType); ok {
+			if v.blendSrcTypes[ty] {
+				// A @blend_src struct is one dual-source value: Rust's
+				// IO_SHAREABLE branch (valid/interface.rs:866-896). Its members
+				// were checked with the type, so they are not walked here.
+				switch {
+				case ep.Stage != ir.StageFragment:
+					v.addError(fmt.Sprintf("entry point %q: %s: The attribute \"blend_src\" is not valid for stage %s",
+						ep.Name, where, stageDebug(ep.Stage)))
+				case !output:
+					v.addError(fmt.Sprintf("entry point %q: %s: The attribute \"blend_src\" is only valid as an output for stage %s",
+						ep.Name, where, stageDebug(ep.Stage)))
+				case v.locationMask[0]:
+					v.addError(fmt.Sprintf("entry point %q: %s: Multiple bindings at location 0 are present", ep.Name, where))
+				default:
+					v.locationMask[0] = true
+				}
+				return
+			}
 			for i, m := range st.Members {
 				if m.Binding == nil {
 					// Rust reports the first member without a binding and
