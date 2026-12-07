@@ -47,12 +47,19 @@ jobs:
         run: |
           set -euo pipefail
           # The repo's CI has well under 100 jobs, so one page reads them all.
-          # Every failed-or-cancelled job must be a starved one: cancelled,
+          # The aggregate gate "Required checks" (ci.yml's `required` job, which
+          # `needs` every other job) only mirrors the legs: on a starved run it
+          # fails without running a step, and counting it as a real failure kept
+          # the retry from ever firing (2026-12-07, run 47868266149:
+          # failed-or-cancelled=3 starved=2 real-failures=1, rerun=false). It is
+          # excluded by name — keep the name in sync with ci.yml.
+          legs=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100" \
+            | jq '[.jobs[] | select(.name != "Required checks")]')
+          # Every failed-or-cancelled leg must be a starved one: cancelled,
           # with no runner assigned and no step executed.
-          jobs=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100")
-          total=$(echo "$jobs" | jq '[.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled")] | length')
-          starved=$(echo "$jobs" | jq '[.jobs[] | select(.conclusion == "cancelled" and ((.runner_name // "") | length) == 0 and ((.steps // []) | length) == 0)] | length')
-          real=$(echo "$jobs" | jq '[.jobs[] | select(.conclusion == "failure")] | length')
+          total=$(echo "$legs" | jq '[.[] | select(.conclusion == "failure" or .conclusion == "cancelled")] | length')
+          starved=$(echo "$legs" | jq '[.[] | select(.conclusion == "cancelled" and ((.runner_name // "") | length) == 0 and ((.steps // []) | length) == 0)] | length')
+          real=$(echo "$legs" | jq '[.[] | select(.conclusion == "failure")] | length')
           echo "failed-or-cancelled=$total starved=$starved real-failures=$real"
           # A newer run of this workflow for the same commit supersedes this
           # one; retrying an obsolete run helps nobody.
@@ -61,10 +68,10 @@ jobs:
           echo "newer-runs=$newer"
           if [ "$total" -gt 0 ] && [ "$starved" -eq "$total" ] && [ "$real" -eq 0 ] && [ "$newer" -eq 0 ]; then
             echo "rerun=true" >> "$GITHUB_OUTPUT"
-            echo "Every failed job was starved at runner acquisition (no runner, no steps); retrying the failed jobs once." >> "$GITHUB_STEP_SUMMARY"
+            echo "Every failed CI leg was starved at runner acquisition (no runner, no steps); retrying the failed jobs once." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "rerun=false" >> "$GITHUB_OUTPUT"
-            echo "Not a starved run — a real failure, a job that ran, or a superseded commit — so it stays red." >> "$GITHUB_STEP_SUMMARY"
+            echo "Not a starved run — a real failure, a leg that ran, or a superseded commit — so it stays red." >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Retry the failed jobs
         if: steps.decide.outputs.rerun == 'true'
