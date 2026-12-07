@@ -5,9 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.22.8] - 2026-12-07
 
 ### Fixed
+
+- **MSL: an entry point taking a struct argument beside an argument with its own `@location` keeps the struct's
+  varyings and its builtin parameter names** (#275, by @dvoyni). The writer returned early whenever an argument
+  carried its own location, so a struct argument's location members were left out of the `[[stage_in]]` struct and
+  its builtin member became an unnamed parameter. Both are now flattened into one input struct in argument order,
+  as Rust naga's writer does.
 
 - **The validator rejects an entry point argument or result without a binding, and a struct member without
   one** (card P2-VALID-004). Rust naga's `VaryingError::MissingBinding` and `MemberMissingBinding` were not
@@ -15,6 +21,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   varying nothing declared, so the driver failed at pipeline creation. `validateVarying` now reports the
   first missing member and both error texts, for arguments and results alike, as
   `VaryingContext::validate` does (`valid/interface.rs:853-914`). Reported in #276.
+
+- **The validator enforces the `@blend_src` struct rules** (card P2-VALID-005). A struct with `@blend_src`
+  members was checked only for the capability: a single source, a stray `@location`, mismatched source types and a
+  use outside a fragment output all validated. Type validation now mirrors Rust naga's block
+  (`valid/type.rs:710-884`) with its error texts — both sources, each at location 0 with index 0 or 1, no
+  `@location` on the other members, one I/O-shareable source type — and a passing struct is treated as one
+  fragment output, as `VaryingContext::validate` does (`valid/interface.rs:866-896`).
+
+- **The starved-run CI retry sees through the aggregate `Required checks` gate** (#278). The retry decision in
+  `.github/workflows/rerun-starved.yml` counted every failed job as a real failure, and the aggregate gate derives
+  its failure from the starved legs, so the retry never fired on the very runs it exists for. The decision now
+  counts only the CI legs.
 
 ## [0.22.7] - 2026-11-20
 
@@ -4736,6 +4754,7 @@ First stable release. Complete WGSL to SPIR-V compilation pipeline (~10K LOC).
 ---
 
 [Unreleased]: https://github.com/gogpu/naga/compare/v0.22.7...HEAD
+[0.22.8]: https://github.com/gogpu/naga/compare/v0.22.7...v0.22.8
 [0.22.7]: https://github.com/gogpu/naga/compare/v0.22.6...v0.22.7
 [0.22.6]: https://github.com/gogpu/naga/compare/v0.22.5...v0.22.6
 [0.22.5]: https://github.com/gogpu/naga/compare/v0.22.4...v0.22.5

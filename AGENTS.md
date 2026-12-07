@@ -1,6 +1,6 @@
 # AGENTS.md — naga
 
-> Pure Go shader compiler (~373K LOC). WGSL → SPIR-V, MSL, GLSL, HLSL, DXIL. Zero CGO.
+> Pure Go shader compiler (~386K LOC). WGSL → SPIR-V, MSL, GLSL, HLSL, DXIL. Zero CGO.
 
 ## What is naga
 
