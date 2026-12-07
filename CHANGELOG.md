@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **The validator rejects an entry point argument or result without a binding, and a struct member without
+  one** (card P2-VALID-004). Rust naga's `VaryingError::MissingBinding` and `MemberMissingBinding` were not
+  ported: an argument, a result or a struct member that named no binding validated, and MSL then emitted a
+  varying nothing declared, so the driver failed at pipeline creation. `validateVarying` now reports the
+  first missing member and both error texts, for arguments and results alike, as
+  `VaryingContext::validate` does (`valid/interface.rs:853-914`). Reported in #276.
+
 ## [0.22.7] - 2026-11-20
 
 ### Added

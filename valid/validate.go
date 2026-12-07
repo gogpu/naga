@@ -1423,19 +1423,27 @@ func (v *validator) validateVaryings(ep *ir.EntryPoint) {
 }
 
 // validateVarying checks one entry point argument or result: its binding,
-// or each struct member's.
+// or each struct member's. A missing binding is Rust's MissingBinding or
+// MemberMissingBinding (valid/interface.rs VaryingContext::validate
+// 853-914); Go naga has no ValidationFlags, so the check is unconditional.
 func (v *validator) validateVarying(ep *ir.EntryPoint, where string, ty ir.TypeHandle, binding *ir.Binding, output bool) {
 	if binding == nil {
 		if !v.isValidTypeHandle(ty) {
 			return
 		}
 		if st, ok := v.module.Types[ty].Inner.(ir.StructType); ok {
-			for _, m := range st.Members {
-				if m.Binding != nil {
-					v.validateVarying(ep, where, m.Type, m.Binding, output)
+			for i, m := range st.Members {
+				if m.Binding == nil {
+					// Rust reports the first member without a binding and
+					// stops (valid/interface.rs:898-911).
+					v.addError(fmt.Sprintf("entry point %q: %s: Struct member %d is missing a binding", ep.Name, where, i))
+					return
 				}
+				v.validateVarying(ep, where, m.Type, m.Binding, output)
 			}
+			return
 		}
+		v.addError(fmt.Sprintf("entry point %q: %s: Entry point arguments and return values must all have bindings", ep.Name, where))
 		return
 	}
 	if b, ok := (*binding).(ir.BuiltinBinding); ok {
