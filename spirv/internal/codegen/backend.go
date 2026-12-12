@@ -3527,7 +3527,7 @@ func (b *Backend) emitFunctionImpl(fn *ir.Function, isEntryPoint bool, handle ir
 		deferredComplexStores: make(map[ir.ExpressionHandle][]deferredComplexStore),
 		spilledComposites:     make(map[ir.ExpressionHandle]uint32),
 		spilledAccesses:       make(map[ir.ExpressionHandle]bool),
-		accessUses:            make(map[ir.ExpressionHandle]int),
+		accessUses:            make([]int, len(fn.Expressions)),
 		rayQueryTrackers:      make(map[ir.ExpressionHandle]rayQueryTrackerIDs),
 	}
 	emitter.localVarIDs = localVarIDs
@@ -3546,47 +3546,47 @@ func (b *Backend) emitFunctionImpl(fn *ir.Function, isEntryPoint bool, handle ir
 	// Pre-scan: count Access/AccessIndex references to each base expression,
 	// and total references to each expression. Used to determine tips of
 	// spilled access chains (matching Rust naga's access_uses + ref_count).
-	exprRefCount := make(map[ir.ExpressionHandle]int, len(fn.Expressions))
+	exprRefCount := make([]int, len(fn.Expressions))
 	for _, expr := range fn.Expressions {
 		switch k := expr.Kind.(type) {
 		case ir.ExprAccess:
-			emitter.accessUses[k.Base]++
-			exprRefCount[k.Base]++
-			exprRefCount[k.Index]++
+			countRef(emitter.accessUses, k.Base)
+			countRef(exprRefCount, k.Base)
+			countRef(exprRefCount, k.Index)
 		case ir.ExprAccessIndex:
-			emitter.accessUses[k.Base]++
-			exprRefCount[k.Base]++
+			countRef(emitter.accessUses, k.Base)
+			countRef(exprRefCount, k.Base)
 		case ir.ExprBinary:
-			exprRefCount[k.Left]++
-			exprRefCount[k.Right]++
+			countRef(exprRefCount, k.Left)
+			countRef(exprRefCount, k.Right)
 		case ir.ExprUnary:
-			exprRefCount[k.Expr]++
+			countRef(exprRefCount, k.Expr)
 		case ir.ExprCompose:
 			for _, c := range k.Components {
-				exprRefCount[c]++
+				countRef(exprRefCount, c)
 			}
 		case ir.ExprSplat:
-			exprRefCount[k.Value]++
+			countRef(exprRefCount, k.Value)
 		case ir.ExprLoad:
-			exprRefCount[k.Pointer]++
+			countRef(exprRefCount, k.Pointer)
 		case ir.ExprSelect:
-			exprRefCount[k.Condition]++
-			exprRefCount[k.Accept]++
-			exprRefCount[k.Reject]++
+			countRef(exprRefCount, k.Condition)
+			countRef(exprRefCount, k.Accept)
+			countRef(exprRefCount, k.Reject)
 		case ir.ExprSwizzle:
-			exprRefCount[k.Vector]++
+			countRef(exprRefCount, k.Vector)
 		case ir.ExprAs:
-			exprRefCount[k.Expr]++
+			countRef(exprRefCount, k.Expr)
 		case ir.ExprMath:
-			exprRefCount[k.Arg]++
+			countRef(exprRefCount, k.Arg)
 			if k.Arg1 != nil {
-				exprRefCount[*k.Arg1]++
+				countRef(exprRefCount, *k.Arg1)
 			}
 			if k.Arg2 != nil {
-				exprRefCount[*k.Arg2]++
+				countRef(exprRefCount, *k.Arg2)
 			}
 			if k.Arg3 != nil {
-				exprRefCount[*k.Arg3]++
+				countRef(exprRefCount, *k.Arg3)
 			}
 		}
 	}
@@ -3597,21 +3597,21 @@ func (b *Backend) emitFunctionImpl(fn *ir.Function, isEntryPoint bool, handle ir
 			switch s := stmt.Kind.(type) {
 			case ir.StmtReturn:
 				if s.Value != nil {
-					exprRefCount[*s.Value]++
+					countRef(exprRefCount, *s.Value)
 				}
 			case ir.StmtStore:
-				exprRefCount[s.Pointer]++
-				exprRefCount[s.Value]++
+				countRef(exprRefCount, s.Pointer)
+				countRef(exprRefCount, s.Value)
 			case ir.StmtCall:
 				for _, arg := range s.Arguments {
-					exprRefCount[arg]++
+					countRef(exprRefCount, arg)
 				}
 			case ir.StmtIf:
-				exprRefCount[s.Condition]++
+				countRef(exprRefCount, s.Condition)
 				countStmtRefs(s.Accept)
 				countStmtRefs(s.Reject)
 			case ir.StmtSwitch:
-				exprRefCount[s.Selector]++
+				countRef(exprRefCount, s.Selector)
 				for _, c := range s.Cases {
 					countStmtRefs(c.Body)
 				}
@@ -3934,11 +3934,11 @@ type ExpressionEmitter struct {
 	// Count of Access/AccessIndex expressions that reference each base
 	// expression. Used to determine whether a spilled access is the "tip"
 	// of a chain (i.e., needs to actually load) or an intermediate node.
-	accessUses map[ir.ExpressionHandle]int
+	accessUses []int
 
 	// Total reference count for each expression (from both expressions and statements).
 	// Compared with accessUses to determine intermediate vs tip accesses.
-	exprRefCount map[ir.ExpressionHandle]int
+	exprRefCount []int
 
 	// Ray query tracker variables: maps the expression handle of the ray_query
 	// local variable pointer to its tracker IDs (initialized_tracker u32 + t_max_tracker f32).
@@ -5491,8 +5491,8 @@ func (e *ExpressionEmitter) maybeAccessSpilledComposite(
 	// If ALL references to this expression come from Access/AccessIndex,
 	// this is intermediate -- no load needed. The chain will be built
 	// at the tip which will include all indices.
-	accessUsesCount := e.accessUses[access]
-	totalRefs := e.exprRefCount[access]
+	accessUsesCount := refCount(e.accessUses, access)
+	totalRefs := refCount(e.exprRefCount, access)
 	if accessUsesCount > 0 && accessUsesCount == totalRefs {
 		// Intermediate: all uses are from further Access/AccessIndex.
 		// Don't load, don't cache a value -- the tip will build the chain.
@@ -11349,4 +11349,21 @@ func float32ToF16Bits(f float32) uint32 {
 		// Too small → zero
 		return uint32(sign)
 	}
+}
+
+// countRef adds one reference to h in counts, a list indexed by expression
+// handle. Handles outside the list are ignored.
+func countRef(counts []int, h ir.ExpressionHandle) {
+	if int(h) < len(counts) {
+		counts[h]++
+	}
+}
+
+// refCount returns the references counted for h, or 0 when h is outside the
+// list.
+func refCount(counts []int, h ir.ExpressionHandle) int {
+	if int(h) < len(counts) {
+		return counts[h]
+	}
+	return 0
 }
