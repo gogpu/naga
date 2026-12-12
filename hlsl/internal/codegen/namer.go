@@ -22,9 +22,11 @@ type namer struct {
 	unique map[string]int
 
 	// keywords is the set of reserved HLSL keywords (case-sensitive).
+	// Shared with the d3d package; read only.
 	keywords map[string]struct{}
 
 	// keywordsCaseInsensitive is the set of case-insensitive HLSL keywords (stored lowercase).
+	// Shared with the d3d package; read only.
 	keywordsCaseInsensitive map[string]struct{}
 
 	// reservedPrefixes are prefixes that should be avoided.
@@ -34,18 +36,12 @@ type namer struct {
 // newNamer creates a new namer instance.
 func newNamer() *namer {
 	n := &namer{
-		unique:                  make(map[string]int),
-		keywords:                make(map[string]struct{}),
-		keywordsCaseInsensitive: make(map[string]struct{}),
-	}
-
-	// Register HLSL keywords (case-sensitive, matching Rust naga's KeywordSet)
-	for kw := range reservedKeywords {
-		n.keywords[kw] = struct{}{}
-	}
-	// Register case-insensitive keywords (stored lowercase, matching Rust naga's CaseInsensitiveKeywordSet)
-	for kw := range caseInsensitiveKeywords {
-		n.keywordsCaseInsensitive[strings.ToLower(kw)] = struct{}{}
+		unique: make(map[string]int),
+		// HLSL keywords (case-sensitive, matching Rust naga's KeywordSet) and
+		// case-insensitive keywords (lowercase, matching Rust naga's
+		// CaseInsensitiveKeywordSet). Both maps are shared, not copied.
+		keywords:                reservedKeywords,
+		keywordsCaseInsensitive: caseInsensitiveKeywords,
 	}
 
 	// Pre-register all naga helper function names to avoid conflicts
