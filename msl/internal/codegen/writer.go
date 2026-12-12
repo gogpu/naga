@@ -3,6 +3,7 @@ package codegen
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/gogpu/naga/backend"
@@ -1806,9 +1807,106 @@ func (w *Writer) registerNames() error {
 func (w *Writer) write(format string, args ...any) {
 	if len(args) == 0 {
 		w.Out.WriteString(format)
-	} else {
-		fmt.Fprintf(&w.Out, format, args...)
+		return
 	}
+	if !simpleFormat(format, args) {
+		fmt.Fprintf(&w.Out, format, args...)
+		return
+	}
+	// Fast path: only %s with string arguments, %d with built-in integer
+	// arguments and %%, written without going through fmt.
+	var num [24]byte
+	next := 0
+	for i := 0; i < len(format); i++ {
+		c := format[i]
+		if c != '%' {
+			start := i
+			for i < len(format) && format[i] != '%' {
+				i++
+			}
+			w.Out.WriteString(format[start:i])
+			i--
+			continue
+		}
+		i++
+		switch format[i] {
+		case '%':
+			w.Out.WriteByte('%')
+		case 's':
+			w.Out.WriteString(args[next].(string))
+			next++
+		case 'd':
+			w.Out.Write(appendInt(num[:0], args[next]))
+			next++
+		}
+	}
+}
+
+// simpleFormat reports whether format uses only %s with string arguments,
+// %d with built-in integer arguments and %%, with exactly one argument per
+// verb. Anything else is left to fmt so its output is unchanged.
+func simpleFormat(format string, args []any) bool {
+	next := 0
+	for i := 0; i < len(format); i++ {
+		if format[i] != '%' {
+			continue
+		}
+		i++
+		if i == len(format) {
+			return false
+		}
+		switch format[i] {
+		case '%':
+			continue
+		case 's':
+			if next == len(args) {
+				return false
+			}
+			if _, ok := args[next].(string); !ok {
+				return false
+			}
+		case 'd':
+			if next == len(args) {
+				return false
+			}
+			switch args[next].(type) {
+			case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
+			default:
+				return false
+			}
+		default:
+			return false
+		}
+		next++
+	}
+	return next == len(args)
+}
+
+// appendInt appends the decimal form of v, a built-in integer type.
+func appendInt(dst []byte, v any) []byte {
+	switch n := v.(type) {
+	case int:
+		return strconv.AppendInt(dst, int64(n), 10)
+	case int8:
+		return strconv.AppendInt(dst, int64(n), 10)
+	case int16:
+		return strconv.AppendInt(dst, int64(n), 10)
+	case int32:
+		return strconv.AppendInt(dst, int64(n), 10)
+	case int64:
+		return strconv.AppendInt(dst, n, 10)
+	case uint:
+		return strconv.AppendUint(dst, uint64(n), 10)
+	case uint8:
+		return strconv.AppendUint(dst, uint64(n), 10)
+	case uint16:
+		return strconv.AppendUint(dst, uint64(n), 10)
+	case uint32:
+		return strconv.AppendUint(dst, uint64(n), 10)
+	case uint64:
+		return strconv.AppendUint(dst, n, 10)
+	}
+	return nil
 }
 
 // wrappedHelperRanges are the [from, to) indexes of the helpers of each kind
