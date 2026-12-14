@@ -15,18 +15,19 @@ permissions:
 # -race detector needs cgo.
 env:
   CGO_ENABLED: "0"
-  # Never download a newer Go behind our back: every leg runs the Go declared
-  # in go.mod, the single source of truth for the floor.
+  # Never download a newer Go behind our back: each leg runs the Go version it
+  # asked for (stable, or go.mod's `go` line for test-minimum).
   GOTOOLCHAIN: local
 
 jobs:
   test:
-    name: Test - ${{ matrix.os }}
+    name: Test - ${{ matrix.os }} - Go ${{ matrix.go-version }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
+        go-version: [stable]
 
     steps:
       - name: Checkout code
@@ -35,7 +36,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
+          go-version: ${{ matrix.go-version }}
           cache: true
 
       - name: Download dependencies
@@ -119,6 +120,43 @@ jobs:
           flags: unittests
           name: codecov-naga
 
+  # The go.mod `go` line is the promise to every importer; this job tests exactly
+  # that line (the floor). The `test` matrix above follows the latest stable Go.
+  test-minimum:
+    name: Test - ubuntu-latest - Go minimum
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          # The go line from go.mod itself; never a hardcoded number in the workflow.
+          go-version-file: go.mod
+          cache: true
+
+      - name: Go version
+        run: go version
+
+      - name: Run tests
+        run: go test -count=1 ./...
+
+  # The Go-version statement: go.mod's `go` line is the source of truth and the
+  # README carries exactly one line `**Requirements:** Go <V> or newer` — no
+  # other Go-version claim, no static Go-version badge. Fails closed.
+  readme-parity:
+    name: Requirements parity
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check Go-version statement
+        uses: ./.github/actions/check-go-version-statement
+
   lint:
     name: Lint
     runs-on: ubuntu-latest
@@ -130,7 +168,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
+          go-version: stable
           cache: true
 
       # The pinned golangci-lint (version and sha256 live in the action) comes
@@ -172,7 +210,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
+          go-version: stable
           cache: true
 
       - name: Set up golangci-lint
@@ -198,7 +236,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
+          go-version: stable
           cache: true
 
       - name: Check formatting
@@ -226,7 +264,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
+          go-version: stable
           cache: true
 
       - name: Build
@@ -267,7 +305,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
+          go-version: stable
           cache: true
 
       - name: Run ${{ matrix.target }}
@@ -286,7 +324,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
+          go-version: stable
           cache: true
 
       # go-mod-outdated is pinned in tools/go.mod (checksums in tools/go.sum,
@@ -326,7 +364,7 @@ jobs:
   required:
     name: Required checks
     if: always()
-    needs: [test, lint, lint-targets, formatting, build, fuzz, deps]
+    needs: [test, test-minimum, readme-parity, lint, lint-targets, formatting, build, fuzz, deps]
     runs-on: ubuntu-latest
 
     steps:
