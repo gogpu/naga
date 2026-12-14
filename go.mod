@@ -1,3 +1,3 @@
 module github.com/gogpu/naga
 
-go 1.25
+go 1.27

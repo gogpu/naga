@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **The minimum Go version is 1.27** (card CHORE-GO-VERSION-001). `go.mod`, the CI matrix and the README
+  requirement move off Go 1.25, which left support when 1.27 shipped and gets no security fixes. Go 1.26's
+  support ends around February 2027, so one supported version keeps the test matrix honest; the toolchain the
+  planned Go Native SIMD backend needs is the motivation, not a code necessity, since its scalar fallback
+  builds without the experiment. A consumer on an older toolchain gets the newer one through Go's automatic
+  toolchain switching (`GOTOOLCHAIN=auto`, the default), or needs Go 1.27 installed.
+
 ## [0.22.8] - 2026-12-07
 
 ### Fixed
