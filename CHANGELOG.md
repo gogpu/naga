@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.22.9] - 2026-12-14
 
 ### Changed
 
@@ -15,6 +15,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   planned Go Native SIMD backend needs is the motivation, not a code necessity, since its scalar fallback
   builds without the experiment. A consumer on an older toolchain gets the newer one through Go's automatic
   toolchain switching (`GOTOOLCHAIN=auto`, the default), or needs Go 1.27 installed.
+
+### Performance
+
+- **HLSL: the namer shares the reserved keyword maps and counts expression references in a slice** (#282, by
+  @cssbruno). `newNamer` copied the 564 reserved keywords into fresh maps on every compile; the namer now
+  points at the shared read-only maps, and `updateExpressionsToBake` counts references in a list indexed by
+  handle. The HLSL output is unchanged; `*Emit` benchmarks: B/op −66% to −91%, allocs/op −5% to −19%, sec/op
+  geomean −74% (about 3.9× faster).
+
+- **SPIR-V: expression reference counts are kept in slices indexed by expression handle** (#284, by
+  @cssbruno). `accessUses` and `exprRefCount` move from maps to slices sized to the function's expressions,
+  written through guarded helpers; the emitted SPIR-V is identical on the whole corpus (196 binaries, the same
+  five compile errors) and `spirv-val` results are unchanged. Benchmarks: B/op −0.6% to −2.2%, allocs/op −1.0%
+  to −3.4%.
 
 ## [0.22.8] - 2026-12-07
 
