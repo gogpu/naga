@@ -15,8 +15,8 @@ permissions:
 # -race detector needs cgo.
 env:
   CGO_ENABLED: "0"
-  # Never download a newer Go behind our back: every leg must run the Go it
-  # asked for, so the 1.27 floor and the module's go line stay honest.
+  # Never download a newer Go behind our back: every leg runs the Go declared
+  # in go.mod, the single source of truth for the floor.
   GOTOOLCHAIN: local
 
 jobs:
@@ -27,7 +27,6 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        go: ['1.27']
 
     steps:
       - name: Checkout code
@@ -36,7 +35,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: ${{ matrix.go }}
+          go-version-file: go.mod
           cache: true
 
       - name: Download dependencies
@@ -131,7 +130,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: '1.27'
+          go-version-file: go.mod
           cache: true
 
       # The pinned golangci-lint (version and sha256 live in the action) comes
@@ -173,7 +172,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: '1.27'
+          go-version-file: go.mod
           cache: true
 
       - name: Set up golangci-lint
@@ -199,7 +198,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: '1.27'
+          go-version-file: go.mod
           cache: true
 
       - name: Check formatting
@@ -227,7 +226,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: '1.27'
+          go-version-file: go.mod
           cache: true
 
       - name: Build
@@ -268,7 +267,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: '1.27'
+          go-version-file: go.mod
           cache: true
 
       - name: Run ${{ matrix.target }}
@@ -287,7 +286,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: '1.27'
+          go-version-file: go.mod
           cache: true
 
       # go-mod-outdated is pinned in tools/go.mod (checksums in tools/go.sum,
