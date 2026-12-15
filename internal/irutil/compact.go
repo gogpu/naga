@@ -940,29 +940,65 @@ func compactFunctionExpressions(f *ir.Function) {
 	f.Body = body.block(f.Body)
 }
 
-// ReferencedExpressions returns which expressions of f are named or referred
-// to by a statement, a local variable initializer or another expression of f,
-// whether a statement reaches the referrer or not: Rust naga's validator
-// analyzes every expression of the arena and a named one counts as a use
-// (WGSL's `_ = global;`), while an expression for a global that nothing names
-// or refers to is no use of it.
-func ReferencedExpressions(f *ir.Function) []bool {
-	refs := make([]bool, len(f.Expressions))
+// UsedGlobals returns the global variables f uses, as Rust naga's validator
+// records them (valid/analyzer.rs): a global is used when an expression of
+// the arena, whether a statement reaches it or not, a statement or a local
+// variable initializer refers to it or to an Access or AccessIndex chain into
+// it, or when such a chain, or the global itself, is named (WGSL's
+// `_ = global;`). A chain's base alone is no use: the chain's own use passes
+// to the global through every link. An expression for a global that nothing
+// uses, which naga's SPIR-V frontend gives every function for every global,
+// is no use either.
+func UsedGlobals(f *ir.Function) map[ir.GlobalVariableHandle]struct{} {
+	used := make([]bool, len(f.Expressions))
 	for h := range f.NamedExpressions {
-		if int(h) < len(refs) {
-			refs[h] = true
+		if int(h) < len(used) {
+			used[h] = true
 		}
 	}
 	for _, lv := range f.LocalVars {
-		if lv.Init != nil && int(*lv.Init) < len(refs) {
-			refs[*lv.Init] = true
+		if lv.Init != nil && int(*lv.Init) < len(used) {
+			used[*lv.Init] = true
 		}
 	}
-	markStmtExprRefsForCompact(f.Body, refs)
+	markStmtExprRefsForCompact(f.Body, used)
 	for _, e := range f.Expressions {
-		markExprHandleRefs(e.Kind, refs)
+		switch k := e.Kind.(type) {
+		case ir.ExprAccess:
+			if int(k.Index) < len(used) {
+				used[k.Index] = true
+			}
+		case ir.ExprAccessIndex:
+		default:
+			markExprHandleRefs(e.Kind, used)
+		}
 	}
-	return refs
+	// A base precedes the chain built on it, so one pass back to front
+	// carries a use down every link.
+	for i := len(f.Expressions) - 1; i >= 0; i-- {
+		if !used[i] {
+			continue
+		}
+		var base ir.ExpressionHandle
+		switch k := f.Expressions[i].Kind.(type) {
+		case ir.ExprAccess:
+			base = k.Base
+		case ir.ExprAccessIndex:
+			base = k.Base
+		default:
+			continue
+		}
+		if int(base) < len(used) {
+			used[base] = true
+		}
+	}
+	globals := make(map[ir.GlobalVariableHandle]struct{})
+	for i, e := range f.Expressions {
+		if gv, ok := e.Kind.(ir.ExprGlobalVariable); ok && used[i] {
+			globals[gv.Variable] = struct{}{}
+		}
+	}
+	return globals
 }
 
 // usedExpressions returns which expressions of f are in use.

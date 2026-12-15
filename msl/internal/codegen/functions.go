@@ -199,20 +199,14 @@ func (w *Writer) analyzeFuncPassThroughGlobals() {
 }
 
 // addUsedGlobals adds to used the globals in a space keep selects that fn
-// names or refers to (irutil.ReferencedExpressions), as Rust naga's writer
-// goes by the function's ModuleInfo uses. An expression for a global that
-// nothing names or refers to does not count: naga's SPIR-V frontend, as
-// Rust's, gives every function one for every global, and an entry point
-// would otherwise take every resource of the module as an argument.
+// uses (irutil.UsedGlobals), as Rust naga's writer goes by the function's
+// ModuleInfo uses. naga's SPIR-V frontend, as Rust's, gives every function an
+// expression for every global; an entry point would otherwise take every
+// resource of the module as an argument.
 func (w *Writer) addUsedGlobals(fn *ir.Function, keep func(ir.AddressSpace) bool, used map[uint32]struct{}) {
-	referenced := irutil.ReferencedExpressions(fn)
-	for i, expr := range fn.Expressions {
-		gv, ok := expr.Kind.(ir.ExprGlobalVariable)
-		if !ok || !referenced[i] || int(gv.Variable) >= len(w.module.GlobalVariables) {
-			continue
-		}
-		if keep(w.module.GlobalVariables[gv.Variable].Space) {
-			used[uint32(gv.Variable)] = struct{}{}
+	for g := range irutil.UsedGlobals(fn) {
+		if int(g) < len(w.module.GlobalVariables) && keep(w.module.GlobalVariables[g].Space) {
+			used[uint32(g)] = struct{}{}
 		}
 	}
 }
