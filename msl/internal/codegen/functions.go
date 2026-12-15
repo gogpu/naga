@@ -6,6 +6,7 @@ import (
 	"sort"
 
 	"github.com/gogpu/naga/backend"
+	"github.com/gogpu/naga/internal/irutil"
 	"github.com/gogpu/naga/internal/unsupported"
 	"github.com/gogpu/naga/ir"
 )
@@ -197,6 +198,25 @@ func (w *Writer) analyzeFuncPassThroughGlobals() {
 	}
 }
 
+// addUsedGlobals adds to used the globals in a space keep selects that fn
+// names or refers to (irutil.ReferencedExpressions), as Rust naga's writer
+// goes by the function's ModuleInfo uses. An expression for a global that
+// nothing names or refers to does not count: naga's SPIR-V frontend, as
+// Rust's, gives every function one for every global, and an entry point
+// would otherwise take every resource of the module as an argument.
+func (w *Writer) addUsedGlobals(fn *ir.Function, keep func(ir.AddressSpace) bool, used map[uint32]struct{}) {
+	referenced := irutil.ReferencedExpressions(fn)
+	for i, expr := range fn.Expressions {
+		gv, ok := expr.Kind.(ir.ExprGlobalVariable)
+		if !ok || !referenced[i] || int(gv.Variable) >= len(w.module.GlobalVariables) {
+			continue
+		}
+		if keep(w.module.GlobalVariables[gv.Variable].Space) {
+			used[uint32(gv.Variable)] = struct{}{}
+		}
+	}
+}
+
 // getEntryPointPassThroughGlobals computes pass-through globals for an entry point's inline function.
 func (w *Writer) getEntryPointPassThroughGlobals(epIdx int) []uint32 {
 	handle := epFuncHandle(epIdx)
@@ -208,17 +228,7 @@ func (w *Writer) getEntryPointPassThroughGlobals(epIdx int) []uint32 {
 
 	fn := &w.module.EntryPoints[epIdx].Function
 	used := make(map[uint32]struct{})
-
-	for _, expr := range fn.Expressions {
-		if gv, ok := expr.Kind.(ir.ExprGlobalVariable); ok {
-			h := uint32(gv.Variable)
-			if int(h) < len(w.module.GlobalVariables) {
-				if needsPassThrough(w.module.GlobalVariables[h].Space) {
-					used[h] = struct{}{}
-				}
-			}
-		}
-	}
+	w.addUsedGlobals(fn, needsPassThrough, used)
 
 	// Transitive: globals used by called functions
 	w.walkStmts(fn.Body, func(call ir.StmtCall) {
@@ -254,17 +264,7 @@ func (w *Writer) getPassThroughGlobals(handle ir.FunctionHandle) []uint32 {
 	fn := &w.module.Functions[handle]
 	used := make(map[uint32]struct{})
 
-	// Collect all globals used directly in expressions
-	for _, expr := range fn.Expressions {
-		if gv, ok := expr.Kind.(ir.ExprGlobalVariable); ok {
-			h := uint32(gv.Variable)
-			if int(h) < len(w.module.GlobalVariables) {
-				if needsPassThrough(w.module.GlobalVariables[h].Space) {
-					used[h] = struct{}{}
-				}
-			}
-		}
-	}
+	w.addUsedGlobals(fn, needsPassThrough, used)
 
 	// Transitive: globals used by called functions
 	w.walkStmts(fn.Body, func(call ir.StmtCall) {
@@ -1391,19 +1391,8 @@ func (w *Writer) writeEntryPointParam(idx int, param string) {
 // declared here. Matches Rust naga writer.rs ~line 7450.
 // Iterates globals in declaration order (like Rust), only emitting those actually used.
 func (w *Writer) writePrivateVarLocals(fn *ir.Function) error {
-	// Build set of referenced private globals from this function's expressions.
 	usedPrivate := make(map[uint32]struct{})
-	for _, expr := range fn.Expressions {
-		gv, ok := expr.Kind.(ir.ExprGlobalVariable)
-		if !ok {
-			continue
-		}
-		if int(gv.Variable) < len(w.module.GlobalVariables) {
-			if w.module.GlobalVariables[gv.Variable].Space == ir.SpacePrivate {
-				usedPrivate[uint32(gv.Variable)] = struct{}{}
-			}
-		}
-	}
+	w.addUsedGlobals(fn, func(s ir.AddressSpace) bool { return s == ir.SpacePrivate }, usedPrivate)
 	// Also check transitively via called functions.
 	if globals, ok := w.funcPassThroughGlobals[w.currentFuncHandle]; ok {
 		for _, h := range globals {

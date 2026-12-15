@@ -164,6 +164,8 @@ func TestMSL_SamplerType(t *testing.T) {
 		Types: []ir.Type{
 			{Name: "", Inner: ir.SamplerType{Comparison: false}},
 			{Name: "", Inner: ir.VectorType{Size: ir.Vec4, Scalar: ir.ScalarType{Kind: ir.ScalarFloat, Width: 4}}},
+			{Name: "", Inner: ir.ImageType{Dim: ir.Dim2D, Class: ir.ImageClassSampled, SampledKind: ir.ScalarFloat}},
+			{Name: "", Inner: ir.VectorType{Size: ir.Vec2, Scalar: ir.ScalarType{Kind: ir.ScalarFloat, Width: 4}}},
 		},
 		GlobalVariables: []ir.GlobalVariable{
 			{
@@ -171,6 +173,12 @@ func TestMSL_SamplerType(t *testing.T) {
 				Type:    tSampler,
 				Space:   ir.SpaceHandle,
 				Binding: &ir.ResourceBinding{Group: 0, Binding: 1},
+			},
+			{
+				Name:    "t",
+				Type:    2,
+				Space:   ir.SpaceHandle,
+				Binding: &ir.ResourceBinding{Group: 0, Binding: 0},
 			},
 		},
 		EntryPoints: []ir.EntryPoint{
@@ -183,8 +191,12 @@ func TestMSL_SamplerType(t *testing.T) {
 				Expressions: []ir.Expression{
 					{Kind: ir.ExprGlobalVariable{Variable: 0}},
 					{Kind: ir.ExprZeroValue{Type: tVec4}},
+					{Kind: ir.ExprGlobalVariable{Variable: 1}},
+					{Kind: ir.ExprZeroValue{Type: 3}},
+					{Kind: ir.ExprImageSample{Image: 2, Sampler: 0, Coordinate: 3, Level: ir.SampleLevelZero{}}},
 				},
 				Body: []ir.Statement{
+					{Kind: ir.StmtEmit{Range: ir.Range{Start: 4, End: 5}}},
 					{Kind: ir.StmtReturn{Value: &retExpr}},
 				},
 			}},
@@ -362,8 +374,10 @@ func TestMSL_GlobalVariableAsEntryParam(t *testing.T) {
 				Expressions: []ir.Expression{
 					{Kind: ir.ExprGlobalVariable{Variable: 0}},
 					{Kind: ir.ExprZeroValue{Type: tVec4}},
+					{Kind: ir.ExprLoad{Pointer: 0}},
 				},
 				Body: []ir.Statement{
+					{Kind: ir.StmtEmit{Range: ir.Range{Start: 2, End: 3}}},
 					{Kind: ir.StmtReturn{Value: &retExpr}},
 				},
 			}},

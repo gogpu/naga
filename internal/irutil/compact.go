@@ -940,6 +940,31 @@ func compactFunctionExpressions(f *ir.Function) {
 	f.Body = body.block(f.Body)
 }
 
+// ReferencedExpressions returns which expressions of f are named or referred
+// to by a statement, a local variable initializer or another expression of f,
+// whether a statement reaches the referrer or not: Rust naga's validator
+// analyzes every expression of the arena and a named one counts as a use
+// (WGSL's `_ = global;`), while an expression for a global that nothing names
+// or refers to is no use of it.
+func ReferencedExpressions(f *ir.Function) []bool {
+	refs := make([]bool, len(f.Expressions))
+	for h := range f.NamedExpressions {
+		if int(h) < len(refs) {
+			refs[h] = true
+		}
+	}
+	for _, lv := range f.LocalVars {
+		if lv.Init != nil && int(*lv.Init) < len(refs) {
+			refs[*lv.Init] = true
+		}
+	}
+	markStmtExprRefsForCompact(f.Body, refs)
+	for _, e := range f.Expressions {
+		markExprHandleRefs(e.Kind, refs)
+	}
+	return refs
+}
+
 // usedExpressions returns which expressions of f are in use.
 //
 // Phase 1: Mark expressions directly referenced by statements, named

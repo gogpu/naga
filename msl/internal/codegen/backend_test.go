@@ -678,13 +678,16 @@ func TestMSL_MultiGroupBindingIndices(t *testing.T) {
 
 	// Fragment shader: reads from both uniforms and clip params.
 	expressions := []ir.Expression{
-		{Kind: ir.ExprGlobalVariable{Variable: 0}},    // 0: uniforms
-		{Kind: ir.ExprGlobalVariable{Variable: 1}},    // 1: clip_params
-		{Kind: ir.ExprAccessIndex{Base: 0, Index: 0}}, // 2: uniforms.viewport
-		{Kind: ir.ExprLoad{Pointer: 2}},               // 3: load viewport
+		{Kind: ir.ExprGlobalVariable{Variable: 0}},                 // 0: uniforms
+		{Kind: ir.ExprGlobalVariable{Variable: 1}},                 // 1: clip_params
+		{Kind: ir.ExprAccessIndex{Base: 0, Index: 0}},              // 2: uniforms.viewport
+		{Kind: ir.ExprLoad{Pointer: 2}},                            // 3: load viewport
+		{Kind: ir.ExprAccessIndex{Base: 1, Index: 0}},              // 4: clip_params.clip_rect
+		{Kind: ir.ExprLoad{Pointer: 4}},                            // 5: load clip_rect
+		{Kind: ir.ExprBinary{Op: ir.BinaryAdd, Left: 3, Right: 5}}, // 6: viewport + clip_rect
 	}
 
-	retExpr := ir.ExpressionHandle(3)
+	retExpr := ir.ExpressionHandle(6)
 
 	module := &ir.Module{
 		Types: []ir.Type{
@@ -722,7 +725,7 @@ func TestMSL_MultiGroupBindingIndices(t *testing.T) {
 				},
 				Expressions: expressions,
 				Body: []ir.Statement{
-					{Kind: ir.StmtEmit{Range: ir.Range{Start: 0, End: 4}}},
+					{Kind: ir.StmtEmit{Range: ir.Range{Start: 2, End: 7}}},
 					{Kind: ir.StmtReturn{Value: &retExpr}},
 				},
 			}},
