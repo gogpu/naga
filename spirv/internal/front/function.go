@@ -2196,15 +2196,25 @@ func (p *parser) extInst(inst instruction, fs *functionState, consumer *emitter,
 	if err := inst.expect(5 + uint16(argumentCount)); err != nil {
 		return err
 	}
+	kind, signed := glslStd450Signedness(spvenums.GlslStd450(instructionID))
 	arguments := make([]ir.ExpressionHandle, 0, argumentCount)
 	for range argumentCount {
 		argumentID, err := p.next()
 		if err != nil {
 			return err
 		}
-		handle, err := p.handleOf(argumentID, fs, consumer, block, bodyIdx)
+		lookup, err := p.lookupExpr(argumentID)
 		if err != nil {
 			return err
+		}
+		handle, err := p.getExprHandle(argumentID, lookup, fs, consumer, block, bodyIdx)
+		if err != nil {
+			return err
+		}
+		if signed {
+			if handle, err = p.castToKind(fs, handle, lookup.typeID, kind); err != nil {
+				return err
+			}
 		}
 		arguments = append(arguments, handle)
 	}
@@ -2218,8 +2228,45 @@ func (p *parser) extInst(inst instruction, fs *functionState, consumer *emitter,
 	if len(arguments) > 3 {
 		expression.Arg3 = &arguments[3]
 	}
-	p.storeExpression(resultID, resultTypeID, blockID, appendExpression(fs.fn, expression))
+	result := appendExpression(fs.fn, expression)
+	if signed {
+		resultKind, err := p.expressionScalarKind(resultTypeID)
+		if err != nil {
+			return err
+		}
+		if resultKind != kind {
+			result = appendExpression(fs.fn, ir.ExprAs{Expr: result, Kind: resultKind})
+		}
+	}
+	p.storeExpression(resultID, resultTypeID, blockID, result)
 	return nil
+}
+
+// glslStd450Signedness is the integer kind a GLSL.std.450 instruction reads
+// its operands as, if it is one whose name gives it: SMin compares as
+// signed, UMin as unsigned, whatever the signedness of the operand and
+// result types, which SPIR-V lets differ (naga's own SPIR-V writes UMin of
+// a signed index for a restricted access).
+func glslStd450Signedness(op spvenums.GlslStd450) (ir.ScalarKind, bool) {
+	switch op {
+	case spvenums.GlslStd450SAbs, spvenums.GlslStd450SSign, spvenums.GlslStd450SMin,
+		spvenums.GlslStd450SMax, spvenums.GlslStd450SClamp, spvenums.GlslStd450FindSMsb:
+		return ir.ScalarSint, true
+	case spvenums.GlslStd450UMin, spvenums.GlslStd450UMax, spvenums.GlslStd450UClamp,
+		spvenums.GlslStd450FindUMsb:
+		return ir.ScalarUint, true
+	}
+	return 0, false
+}
+
+// castToKind bitcasts handle, an expression of type typeID, to kind if its
+// scalar kind is another.
+func (p *parser) castToKind(fs *functionState, handle ir.ExpressionHandle, typeID uint32, kind ir.ScalarKind) (ir.ExpressionHandle, error) {
+	have, err := p.expressionScalarKind(typeID)
+	if err != nil || have == kind {
+		return handle, err
+	}
+	return appendExpression(fs.fn, ir.ExprAs{Expr: handle, Kind: kind}), nil
 }
 
 // derivative parses one of the OpDPdx family.
