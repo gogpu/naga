@@ -164,6 +164,8 @@ func TestMSL_SamplerType(t *testing.T) {
 		Types: []ir.Type{
 			{Name: "", Inner: ir.SamplerType{Comparison: false}},
 			{Name: "", Inner: ir.VectorType{Size: ir.Vec4, Scalar: ir.ScalarType{Kind: ir.ScalarFloat, Width: 4}}},
+			{Name: "", Inner: ir.ImageType{Dim: ir.Dim2D, Class: ir.ImageClassSampled, SampledKind: ir.ScalarFloat}},
+			{Name: "", Inner: ir.VectorType{Size: ir.Vec2, Scalar: ir.ScalarType{Kind: ir.ScalarFloat, Width: 4}}},
 		},
 		GlobalVariables: []ir.GlobalVariable{
 			{
@@ -171,6 +173,12 @@ func TestMSL_SamplerType(t *testing.T) {
 				Type:    tSampler,
 				Space:   ir.SpaceHandle,
 				Binding: &ir.ResourceBinding{Group: 0, Binding: 1},
+			},
+			{
+				Name:    "t",
+				Type:    2,
+				Space:   ir.SpaceHandle,
+				Binding: &ir.ResourceBinding{Group: 0, Binding: 0},
 			},
 		},
 		EntryPoints: []ir.EntryPoint{
@@ -183,8 +191,12 @@ func TestMSL_SamplerType(t *testing.T) {
 				Expressions: []ir.Expression{
 					{Kind: ir.ExprGlobalVariable{Variable: 0}},
 					{Kind: ir.ExprZeroValue{Type: tVec4}},
+					{Kind: ir.ExprGlobalVariable{Variable: 1}},
+					{Kind: ir.ExprZeroValue{Type: 3}},
+					{Kind: ir.ExprImageSample{Image: 2, Sampler: 0, Coordinate: 3, Level: ir.SampleLevelZero{}}},
 				},
 				Body: []ir.Statement{
+					{Kind: ir.StmtEmit{Range: ir.Range{Start: 4, End: 5}}},
 					{Kind: ir.StmtReturn{Value: &retExpr}},
 				},
 			}},
@@ -362,8 +374,10 @@ func TestMSL_GlobalVariableAsEntryParam(t *testing.T) {
 				Expressions: []ir.Expression{
 					{Kind: ir.ExprGlobalVariable{Variable: 0}},
 					{Kind: ir.ExprZeroValue{Type: tVec4}},
+					{Kind: ir.ExprLoad{Pointer: 0}},
 				},
 				Body: []ir.Statement{
+					{Kind: ir.StmtEmit{Range: ir.Range{Start: 2, End: 3}}},
 					{Kind: ir.StmtReturn{Value: &retExpr}},
 				},
 			}},
@@ -373,6 +387,47 @@ func TestMSL_GlobalVariableAsEntryParam(t *testing.T) {
 	// Global variables appear as entry point function parameters in MSL
 	mustContainMSL(t, result, "uniform_data")
 	mustContainMSL(t, result, "[[buffer(")
+}
+
+// TestMSL_UnusedAccessChainGlobal: an AccessIndex into a uniform that nothing
+// loads, stores through or names is no use of it, as in Rust naga's analyzer,
+// so the entry point takes no argument for it; loading the same chain does.
+func TestMSL_UnusedAccessChainGlobal(t *testing.T) {
+	var posBinding ir.Binding = ir.BuiltinBinding{Builtin: ir.BuiltinPosition}
+	module := func(load bool) *ir.Module {
+		ret := ir.ExpressionHandle(1)
+		exprs := []ir.Expression{
+			{Kind: ir.ExprGlobalVariable{Variable: 0}},
+			{Kind: ir.ExprZeroValue{Type: 1}},
+			{Kind: ir.ExprAccessIndex{Base: 0, Index: 1}},
+		}
+		body := []ir.Statement{{Kind: ir.StmtEmit{Range: ir.Range{Start: 2, End: 3}}}}
+		if load {
+			exprs = append(exprs,
+				ir.Expression{Kind: ir.ExprLoad{Pointer: 2}},
+				ir.Expression{Kind: ir.ExprSplat{Size: ir.Vec4, Value: 3}})
+			body = []ir.Statement{{Kind: ir.StmtEmit{Range: ir.Range{Start: 2, End: 5}}}}
+			ret = 4
+		}
+		body = append(body, ir.Statement{Kind: ir.StmtReturn{Value: &ret}})
+		return &ir.Module{
+			Types: []ir.Type{
+				{Inner: ir.ScalarType{Kind: ir.ScalarFloat, Width: 4}},
+				{Inner: ir.VectorType{Size: ir.Vec4, Scalar: ir.ScalarType{Kind: ir.ScalarFloat, Width: 4}}},
+			},
+			GlobalVariables: []ir.GlobalVariable{
+				{Name: "unused_uniform", Type: 1, Space: ir.SpaceUniform, Binding: &ir.ResourceBinding{Group: 0, Binding: 0}},
+			},
+			EntryPoints: []ir.EntryPoint{{Name: "vs_main", Stage: ir.StageVertex, Function: ir.Function{
+				Name:        "vs_main",
+				Result:      &ir.FunctionResult{Type: 1, Binding: &posBinding},
+				Expressions: exprs,
+				Body:        body,
+			}}},
+		}
+	}
+	mustNotContainMSL(t, compileModule(t, module(false)), "unused_uniform")
+	mustContainMSL(t, compileModule(t, module(true)), "constant metal::float4& unused_uniform [[buffer(0)]]")
 }
 
 // =============================================================================

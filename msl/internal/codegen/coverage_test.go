@@ -513,8 +513,10 @@ func TestCompile_WorkgroupZeroInit(t *testing.T) {
 				Name: "cs_main",
 				Expressions: []ir.Expression{
 					{Kind: ir.ExprGlobalVariable{Variable: 0}},
+					{Kind: ir.Literal{Value: ir.LiteralI32(1)}},
 				},
 				Body: []ir.Statement{
+					{Kind: ir.StmtStore{Pointer: 0, Value: 1}},
 					{Kind: ir.StmtReturn{}},
 				},
 			}, Workgroup: [3]uint32{64, 1, 1}},
@@ -900,8 +902,10 @@ func TestCompile_WorkgroupAtomicZeroInit(t *testing.T) {
 				Name: "cs_main",
 				Expressions: []ir.Expression{
 					{Kind: ir.ExprGlobalVariable{Variable: 0}},
+					{Kind: ir.Literal{Value: ir.LiteralI32(1)}},
 				},
 				Body: []ir.Statement{
+					{Kind: ir.StmtStore{Pointer: 0, Value: 1}},
 					{Kind: ir.StmtReturn{}},
 				},
 			}, Workgroup: [3]uint32{64, 1, 1}},
@@ -950,8 +954,10 @@ func TestCompile_FakeMissingBindings(t *testing.T) {
 				Expressions: []ir.Expression{
 					{Kind: ir.ExprGlobalVariable{Variable: 0}},
 					{Kind: ir.ExprZeroValue{Type: tVec4}},
+					{Kind: ir.ExprLoad{Pointer: 0}},
 				},
 				Body: []ir.Statement{
+					{Kind: ir.StmtEmit{Range: ir.Range{Start: 2, End: 3}}},
 					{Kind: ir.StmtReturn{Value: &retExpr}},
 				},
 			}},
@@ -1002,8 +1008,10 @@ func TestCompile_PerEntryPointMap(t *testing.T) {
 				Expressions: []ir.Expression{
 					{Kind: ir.ExprGlobalVariable{Variable: 0}},
 					{Kind: ir.ExprZeroValue{Type: tVec4}},
+					{Kind: ir.ExprLoad{Pointer: 0}},
 				},
 				Body: []ir.Statement{
+					{Kind: ir.StmtEmit{Range: ir.Range{Start: 2, End: 3}}},
 					{Kind: ir.StmtReturn{Value: &retExpr}},
 				},
 			}},
