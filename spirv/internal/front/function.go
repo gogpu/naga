@@ -2250,9 +2250,10 @@ func (p *parser) extInst(inst instruction, fs *functionState, consumer *emitter,
 func glslStd450Signedness(op spvenums.GlslStd450) (ir.ScalarKind, bool) {
 	switch op {
 	case spvenums.GlslStd450SAbs, spvenums.GlslStd450SSign, spvenums.GlslStd450SMin,
-		spvenums.GlslStd450SMax, spvenums.GlslStd450SClamp:
+		spvenums.GlslStd450SMax, spvenums.GlslStd450SClamp, spvenums.GlslStd450FindSMsb:
 		return ir.ScalarSint, true
-	case spvenums.GlslStd450UMin, spvenums.GlslStd450UMax, spvenums.GlslStd450UClamp:
+	case spvenums.GlslStd450UMin, spvenums.GlslStd450UMax, spvenums.GlslStd450UClamp,
+		spvenums.GlslStd450FindUMsb:
 		return ir.ScalarUint, true
 	}
 	return 0, false

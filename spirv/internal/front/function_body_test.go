@@ -706,6 +706,18 @@ func TestBodyExtInst(t *testing.T) {
 			{"SAbs of an i32",
 				instWords(spvenums.OpExtInst, 3, 200, 40, uint32(spvenums.GlslStd450SAbs), 20),
 				[]ir.ScalarKind{none}, none},
+			{"FindUMsb of an i32 into an i32",
+				instWords(spvenums.OpExtInst, 3, 200, 40, uint32(spvenums.GlslStd450FindUMsb), 20),
+				[]ir.ScalarKind{ir.ScalarUint}, ir.ScalarSint},
+			{"FindSMsb of a u32 into an i32",
+				instWords(spvenums.OpExtInst, 3, 200, 40, uint32(spvenums.GlslStd450FindSMsb), 21),
+				[]ir.ScalarKind{ir.ScalarSint}, none},
+			{"FindSMsb of a u32 into a u32",
+				instWords(spvenums.OpExtInst, 4, 200, 40, uint32(spvenums.GlslStd450FindSMsb), 21),
+				[]ir.ScalarKind{ir.ScalarSint}, ir.ScalarUint},
+			{"FindUMsb of a u32",
+				instWords(spvenums.OpExtInst, 4, 200, 40, uint32(spvenums.GlslStd450FindUMsb), 21),
+				[]ir.ScalarKind{none}, none},
 		} {
 			t.Run(c.name, func(t *testing.T) {
 				fn := newBodyModule().withExtInst().parse(t, c.inst)
