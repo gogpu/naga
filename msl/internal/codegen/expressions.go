@@ -1779,6 +1779,25 @@ func (w *Writer) writeMath(mathExpr ir.ExprMath) error {
 
 	// Handle special cases that don't follow the standard pattern
 	switch mathExpr.Fun {
+	case ir.MathDistance, ir.MathLength:
+		// MSL distance() and length() take vectors only, and a scalar call is
+		// ambiguous. Rust naga writes abs(a - b) and abs(a) for scalars
+		// (writer.rs, Mf::Distance and Mf::Length if scalar_argument).
+		if _, ok := w.getExpressionType(mathExpr.Arg).(ir.ScalarType); ok {
+			w.write("%sabs(", Namespace)
+			if err := w.writeExpression(mathExpr.Arg); err != nil {
+				return err
+			}
+			if mathExpr.Fun == ir.MathDistance && mathExpr.Arg1 != nil {
+				w.write(" - ")
+				if err := w.writeExpression(*mathExpr.Arg1); err != nil {
+					return err
+				}
+			}
+			w.write(")")
+			return nil
+		}
+
 	case ir.MathSign:
 		// MSL sign() is only defined for float types. For signed integers,
 		// Rust naga emits: select(select(T(-1), T(1), (x > 0)), T(0), (x == 0))

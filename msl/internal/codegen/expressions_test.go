@@ -334,9 +334,10 @@ func TestMSL_MathFunctions(t *testing.T) {
 		{"step", ir.MathStep, "metal::step(", 2},
 		{"smoothstep", ir.MathSmoothStep, "metal::smoothstep(", 3},
 		{"mix", ir.MathMix, "metal::mix(", 3},
-		{"length", ir.MathLength, "metal::length(", 1},
+		// Scalar length and distance: MSL has vector overloads only.
+		{"length", ir.MathLength, "metal::abs(1.0)", 1},
 		{"normalize", ir.MathNormalize, "metal::normalize(", 1},
-		{"distance", ir.MathDistance, "metal::distance(", 2},
+		{"distance", ir.MathDistance, "metal::abs(1.0 - 2.0)", 2},
 		{"reflect", ir.MathReflect, "metal::reflect(", 2},
 		{"fma", ir.MathFma, "metal::fma(", 3},
 		{"dot", ir.MathDot, "metal::dot(", 2},
