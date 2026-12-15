@@ -682,6 +682,66 @@ func TestBodyExtInst(t *testing.T) {
 		}
 	})
 
+	// SPIR-V lets the operands and result of SMin, UMin and the like have
+	// either signedness; the instruction's name says how they compare. The
+	// IR's Min has one type, so the operands are bitcast to the
+	// instruction's kind and the result back to its type.
+	t.Run("signedness from the instruction", func(t *testing.T) {
+		const none = ir.ScalarKind(255)
+		for _, c := range []struct {
+			name     string
+			inst     []uint32
+			args     []ir.ScalarKind
+			resultAs ir.ScalarKind
+		}{
+			{"UMin of an i32 and a u32 into a u32",
+				instWords(spvenums.OpExtInst, 4, 200, 40, uint32(spvenums.GlslStd450UMin), 20, 21),
+				[]ir.ScalarKind{ir.ScalarUint, none}, none},
+			{"UMin of i32s into an i32",
+				instWords(spvenums.OpExtInst, 3, 200, 40, uint32(spvenums.GlslStd450UMin), 20, 26),
+				[]ir.ScalarKind{ir.ScalarUint, ir.ScalarUint}, ir.ScalarSint},
+			{"SClamp of u32s into a u32",
+				instWords(spvenums.OpExtInst, 4, 200, 40, uint32(spvenums.GlslStd450SClamp), 21, 27, 21),
+				[]ir.ScalarKind{ir.ScalarSint, ir.ScalarSint, ir.ScalarSint}, ir.ScalarUint},
+			{"SAbs of an i32",
+				instWords(spvenums.OpExtInst, 3, 200, 40, uint32(spvenums.GlslStd450SAbs), 20),
+				[]ir.ScalarKind{none}, none},
+		} {
+			t.Run(c.name, func(t *testing.T) {
+				fn := newBodyModule().withExtInst().parse(t, c.inst)
+				castOf := func(h ir.ExpressionHandle) ir.ScalarKind {
+					if as, ok := fn.Expressions[h].Kind.(ir.ExprAs); ok && as.Convert == nil {
+						return as.Kind
+					}
+					return none
+				}
+				math, result := -1, none
+				for i, e := range fn.Expressions {
+					switch k := e.Kind.(type) {
+					case ir.ExprMath:
+						math = i
+						args := []*ir.ExpressionHandle{&k.Arg, k.Arg1, k.Arg2, k.Arg3}
+						for j, want := range c.args {
+							if got := castOf(*args[j]); got != want {
+								t.Errorf("argument %d cast to %v, want %v", j, got, want)
+							}
+						}
+					case ir.ExprAs:
+						if math >= 0 && int(k.Expr) == math {
+							result = k.Kind
+						}
+					}
+				}
+				if math < 0 {
+					t.Fatal("no math expression")
+				}
+				if result != c.resultAs {
+					t.Errorf("result cast to %v, want %v", result, c.resultAs)
+				}
+			})
+		}
+	})
+
 	t.Run("unsupported instruction", func(t *testing.T) {
 		m := newBodyModule().withExtInst()
 		want := "unsupported extension instantiation %" + itoaTest(uint32(spvenums.GlslStd450IMix))
