@@ -1783,16 +1783,20 @@ func (w *Writer) writeMath(mathExpr ir.ExprMath) error {
 		// MSL distance() and length() take vectors only, and a scalar call is
 		// ambiguous. Rust naga writes abs(a - b) and abs(a) for scalars
 		// (writer.rs, Mf::Distance and Mf::Length if scalar_argument).
+		// The operands of a - b are written non-scoped, as Rust naga's are,
+		// so a binary or ternary operand keeps its parentheses.
 		if _, ok := w.getExpressionType(mathExpr.Arg).(ir.ScalarType); ok {
 			w.write("%sabs(", Namespace)
-			if err := w.writeExpression(mathExpr.Arg); err != nil {
-				return err
-			}
 			if mathExpr.Fun == ir.MathDistance && mathExpr.Arg1 != nil {
-				w.write(" - ")
-				if err := w.writeExpression(*mathExpr.Arg1); err != nil {
+				if err := w.writeNonScoped(mathExpr.Arg); err != nil {
 					return err
 				}
+				w.write(" - ")
+				if err := w.writeNonScoped(*mathExpr.Arg1); err != nil {
+					return err
+				}
+			} else if err := w.writeExpression(mathExpr.Arg); err != nil {
+				return err
 			}
 			w.write(")")
 			return nil
