@@ -487,9 +487,13 @@ func (w *Writer) writeCompose(compose ir.ExprCompose) error {
 		w.write("%s(", typeName)
 	}
 
+	padded := w.paddedArrays[compose.Type]
 	for i, component := range compose.Components {
 		if i > 0 {
 			w.write(", ")
+		}
+		if padded {
+			w.write("{")
 		}
 		// Insert padding initializer for struct members that have padding before them.
 		// Rust naga adds {} for each padding member in aggregate struct construction.
@@ -501,6 +505,9 @@ func (w *Writer) writeCompose(compose ir.ExprCompose) error {
 		}
 		if err := w.writeExpression(component); err != nil {
 			return err
+		}
+		if padded {
+			w.write("}")
 		}
 	}
 
@@ -538,7 +545,7 @@ func (w *Writer) writeAccess(access ir.ExprAccess) error {
 				if err := w.writeAccessIndex_restricted(access.Base, access.Index); err != nil {
 					return err
 				}
-				w.write("]")
+				w.write("]%s", w.elementSuffix(pt.Base))
 				return nil
 			}
 
@@ -571,7 +578,7 @@ func (w *Writer) writeAccess(access ir.ExprAccess) error {
 			if err := w.writeAccessIndex_restricted(access.Base, access.Index); err != nil {
 				return err
 			}
-			w.write("]")
+			w.write("]%s", w.elementSuffix(*baseHandle))
 			return nil
 		}
 	}
@@ -682,12 +689,12 @@ func (w *Writer) writeAccessIndex(access ir.ExprAccessIndex) error {
 					if err := w.writeExpression(access.Base); err != nil {
 						return err
 					}
-					w.write(").inner[%d]", access.Index)
+					w.write(").inner[%d]%s", access.Index, w.elementSuffix(pt.Base))
 				} else {
 					if err := w.writeExpression(access.Base); err != nil {
 						return err
 					}
-					w.write(".inner[%d]", access.Index)
+					w.write(".inner[%d]%s", access.Index, w.elementSuffix(pt.Base))
 				}
 				return nil
 			}
@@ -782,7 +789,7 @@ func (w *Writer) writeAccessIndex(access ir.ExprAccessIndex) error {
 			if err := w.writeExpression(access.Base); err != nil {
 				return err
 			}
-			w.write(".inner[%d]", access.Index)
+			w.write(".inner[%d]%s", access.Index, w.elementSuffix(*baseHandle))
 			return nil
 		}
 	}

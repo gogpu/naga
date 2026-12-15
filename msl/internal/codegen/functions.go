@@ -1505,9 +1505,13 @@ func (w *Writer) writeGlobalExpression(handle ir.ExpressionHandle) error {
 		default:
 			w.write("%s(", typeName)
 		}
+		padded := w.paddedArrays[k.Type]
 		for i, comp := range k.Components {
 			if i > 0 {
 				w.write(", ")
+			}
+			if padded {
+				w.write("{")
 			}
 			// Insert padding initializer for struct members with padding before them
 			if _, isStruct := inner.(ir.StructType); isStruct {
@@ -1518,6 +1522,9 @@ func (w *Writer) writeGlobalExpression(handle ir.ExpressionHandle) error {
 			}
 			if err := w.writeGlobalExpression(comp); err != nil {
 				return err
+			}
+			if padded {
+				w.write("}")
 			}
 		}
 		switch inner.(type) {
@@ -2383,7 +2390,7 @@ func (w *Writer) writeZeroInitMember(accessPath string, typeHandle ir.TypeHandle
 			}
 			w.WriteLine("for (int %s = 0; %s < %d; %s++) {", iterVar, iterVar, size, iterVar)
 			w.PushIndent()
-			elemPath := fmt.Sprintf("%s.inner[%s]", accessPath, iterVar)
+			elemPath := fmt.Sprintf("%s.inner[%s]%s", accessPath, iterVar, w.elementSuffix(typeHandle))
 			if err := w.writeZeroInitMember(elemPath, inner.Base, depth+1); err != nil {
 				return err
 			}

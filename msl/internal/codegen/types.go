@@ -178,12 +178,60 @@ func (w *Writer) writeArrayWrapper(handle ir.TypeHandle, arr ir.ArrayType) error
 
 	w.WriteLine("struct %s {", wrapperName)
 	w.PushIndent()
-	w.WriteLine("%s inner[%d];", elementType, *arr.Size.Constant)
+	if pad := w.arrayPadding(arr); pad > 0 {
+		w.WriteLine("struct { %s value; char _pad[%d]; } inner[%d];", elementType, pad, *arr.Size.Constant)
+		w.paddedArrays[handle] = true
+	} else {
+		w.WriteLine("%s inner[%d];", elementType, *arr.Size.Constant)
+	}
 	w.PopIndent()
 	w.WriteLine("};")
 
 	w.arrayWrappers[handle] = wrapperName
 	return nil
+}
+
+// arrayPadding is the padding each element of a fixed-size array needs past
+// its Metal size to sit stride bytes apart, 0 if none: std140 gives scalar
+// and two-component vector arrays a stride of 16, which a Metal array of
+// them cannot have, so their elements are wrapped in a padded struct.
+func (w *Writer) arrayPadding(arr ir.ArrayType) uint32 {
+	if size := w.mslSize(arr.Base); arr.Stride > size {
+		return arr.Stride - size
+	}
+	return 0
+}
+
+// elementSuffix is what follows the index of an element of the wrapped
+// array type h to reach the element: ".value" where it is padded.
+func (w *Writer) elementSuffix(h ir.TypeHandle) string {
+	if w.paddedArrays[h] {
+		return ".value"
+	}
+	return ""
+}
+
+// mslSize is Metal's size of a value of type h as this writer declares it:
+// typeSize, except that a three-component vector takes four components, as
+// metal::float3 does, and an array's elements are at least their size apart.
+func (w *Writer) mslSize(h ir.TypeHandle) uint32 {
+	if int(h) >= len(w.module.Types) {
+		return w.typeSize(h)
+	}
+	switch inner := w.module.Types[h].Inner.(type) {
+	case ir.VectorType:
+		n := uint32(inner.Size)
+		if inner.Size == ir.Vec3 {
+			n = 4
+		}
+		return n * uint32(inner.Scalar.Width)
+	case ir.ArrayType:
+		if inner.Size.Constant == nil {
+			return w.typeSize(h)
+		}
+		return max(inner.Stride, w.mslSize(inner.Base)) * *inner.Size.Constant
+	}
+	return w.typeSize(h)
 }
 
 // writeTypeName returns the MSL type name for a type handle.
