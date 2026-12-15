@@ -167,6 +167,7 @@ type Writer struct {
 	// Type tracking
 	typeNames     map[ir.TypeHandle]string
 	arrayWrappers map[ir.TypeHandle]string // Array types wrapped in structs
+	paddedArrays  map[ir.TypeHandle]bool   // Wrapped arrays whose elements are padded to the stride
 
 	// Function context (set during function writing)
 	currentFunction    *ir.Function
@@ -512,6 +513,7 @@ func newWriter(module *ir.Module, options *Options, pipeline *PipelineOptions) *
 		structPads:               make(map[nameKey]struct{}),
 		typeNames:                make(map[ir.TypeHandle]string),
 		arrayWrappers:            make(map[ir.TypeHandle]string),
+		paddedArrays:             make(map[ir.TypeHandle]bool),
 		entryPointNames:          make(map[string]string),
 		namedExpressions:         make(map[ir.ExpressionHandle]string),
 		entryPointInputStructArg: -1,
