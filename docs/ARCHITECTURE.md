@@ -499,14 +499,14 @@ and eliminates redundant type definitions across all backends.
 | Category | Count | Approach |
 |----------|-------|----------|
 | **SPIR-V Validation** | 196/201 | spirv-val on every snapshot shader, also in the Vulkan environment of each SPIR-V version; the 5 others do not compile yet (cooperative matrix ×2, debugPrintf, a mesh shader, ray-tracing pipelines) |
-| **Rust Reference** | 0 unexplained diffs | Exact output match with Rust naga: SPIR-V 102, MSL 63, GLSL 94, HLSL 62 shaders; every other difference is recorded with its reason |
+| **Rust Reference** | 0 unexplained diffs | Exact output match with Rust naga: SPIR-V 104, MSL 79, GLSL 89, HLSL 62 shaders; every other difference is recorded with its reason |
 | **Validator corpus** | every shader | The Rust and own corpora, gg's production shaders, gfx-rs's ray query examples and the readback corpus validate; invalid inputs are rejected with Rust's texts |
 | **Determinism** | every shader × backend | Each backend compiles every corpus and gg shader several times to the same bytes |
 | **DXIL** | corpus + gg | IDxcValidator, DXC roundtrip parity (`dxil-dxc` goldens) |
 | **GPU readback** | corpus in `testdata/readback` | WGSL cases with expected values, run by gogpu/wgpu on Vulkan, DX12 (FXC and DXIL), GLES and software |
-| **Unit and package tests** | ~4,500 test functions | Every frontend, validator and backend package; a fix ships with a test that failed before it |
+| **Unit and package tests** | ~5,300 test functions | Every frontend, validator and backend package; a fix ships with a test that failed before it |
 | **Golden tests** | corpus × backend | Our own output snapshots (`snapshot/testdata/golden`), regenerated only after a reviewed change |
-| **Benchmarks** | 46 | Throughput and allocations per package |
+| **Benchmarks** | 47 | Throughput and allocations per package |
 
 ### Rust Naga Reference Shaders
 
@@ -523,8 +523,8 @@ suite (vendored from gfx-rs/wgpu 14328f49, see UPSTREAM) are included as snapsho
 | Advanced | overrides, binding-arrays, bounds-check (7 variants), mesh-shader (4 variants) |
 
 `TestRustReference` compares our output with Rust's reference output for each
-shader and backend: SPIR-V 101 exact matches and 25 recorded deviations, MSL 63
-and 47, GLSL 92 and 11, HLSL 60 and 28. A difference that is not recorded fails
+shader and backend: SPIR-V 104 exact matches and 23 recorded deviations, MSL 79
+and 32, GLSL 89 and 14, HLSL 62 and 27. A difference that is not recorded fails
 the test. Rust's `subgroup-operations` input is fed with the `enable subgroups;`
 the WGSL spec requires, which Rust's frontend cannot parse yet.
 
