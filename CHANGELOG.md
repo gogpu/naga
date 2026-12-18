@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **Breaking: WGSL: `f64` and the `lf` suffix now require `enable wgpu_f64;`, as Rust naga** (card
+  P2-WGSL-126). Rust naga's `wgpu_f64` enable extension (gfx-rs/wgpu#10982) is implemented: `enable wgpu_f64;`
+  is a known enable-extension, and using `f64` (the scalar type, `vecN<f64>`, `matCxR<f64>`, `f64(x)`) or an
+  `lf` literal without it fails with Rust's "the `wgpu_f64` enable extension is not enabled" at the word that
+  needs it. A shader that enabled `wgpu_f64` was rejected as an unknown extension before and now compiles; a
+  shader that used `f64`/`lf` with no enable at all was accepted before and is now rejected. This is Rust
+  parity, not a W3C WGSL requirement: `wgpu_f64` is an implementation-specific extension of upstream naga.
+
 ## [0.22.10] - 2026-12-16
 
 ### Fixed

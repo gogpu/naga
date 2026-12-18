@@ -452,7 +452,8 @@ func TestSPVRoundTripCorpus(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read %s: %v", name, err)
 		}
-		module, _, err := wgsl.Parse(string(source), wgsl.ParseOptions{})
+		shader := newShaderFile(name, string(source), originRust)
+		module, _, err := wgsl.Parse(shader.source, wgsl.ParseOptions{})
 		if err != nil {
 			continue
 		}

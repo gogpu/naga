@@ -539,7 +539,8 @@ func TestZeroCompileOptions(t *testing.T) {
 	if !reflect.DeepEqual(DefaultOptions(), CompileOptions{}) {
 		t.Errorf("DefaultOptions() = %+v, want the zero value", DefaultOptions())
 	}
-	const f64Shader = `@compute @workgroup_size(1) fn main() { var x: f64; }`
+	const f64Shader = `enable wgpu_f64;
+@compute @workgroup_size(1) fn main() { var x: f64; }`
 	if _, err := Compile(f64Shader); err == nil || !strings.Contains(err.Error(), "validation") {
 		t.Errorf("zero options, f64: err = %v, want a validation error", err)
 	}

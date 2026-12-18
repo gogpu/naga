@@ -18,6 +18,7 @@ const (
 	EnableDrawIndex                = "draw_index"
 	EnableWgpuPerVertex            = "wgpu_per_vertex"
 	EnableWgpuBindingArray         = "wgpu_binding_array"
+	EnableWgpuF64                  = "wgpu_f64" // gfx-rs/wgpu#10982
 	EnableWgpuInt16                = "wgpu_int16"
 	EnableWgpuDebugPrintf          = "wgpu_debug_printf"
 	EnableSwizzleAssignment        = "swizzle_assignment"
@@ -49,6 +50,7 @@ var knownEnableExtensions = map[string]bool{
 	EnableDrawIndex:                true,
 	EnableWgpuPerVertex:            true,
 	EnableWgpuBindingArray:         true,
+	EnableWgpuF64:                  true,
 	EnableWgpuInt16:                true,
 	EnableWgpuDebugPrintf:          true,
 	EnableSwizzleAssignment:        true,
