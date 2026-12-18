@@ -83,7 +83,8 @@ fn write_rw(v: u32) { rw[0] = v; }
 // Errors, and errors.As finds each *Error; the zero
 // Options allow no optional capability.
 func TestValidateErrors(t *testing.T) {
-	m, err := lowerWGSLNoFatal(`var<private> a: f64; var<private> b: i64;
+	m, err := lowerWGSLNoFatal(`enable wgpu_f64;
+var<private> a: f64; var<private> b: i64;
 @compute @workgroup_size(1) fn main() { a = 1.0lf; b = 1li; }`)
 	if err != nil {
 		t.Fatal(err)

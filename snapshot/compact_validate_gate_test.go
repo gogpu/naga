@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/gogpu/naga"
@@ -54,7 +55,8 @@ func TestCompactKeepsModulesValid(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			module, _, parseErr := wgsl.Parse(string(source), wgsl.ParseOptions{})
+			shader := newShaderFile(strings.TrimSuffix(name, ".wgsl"), string(source), originRust)
+			module, _, parseErr := wgsl.Parse(shader.source, wgsl.ParseOptions{})
 			if parseErr != nil {
 				// The frontend refusing a corpus shader is another gate's
 				// business (TestRustReference reports it); this sweep only

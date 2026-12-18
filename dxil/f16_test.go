@@ -89,7 +89,7 @@ func TestFloatConstantsOfTheOperationsType(t *testing.T) {
 	for _, ty := range []struct {
 		name, enable, suffix string
 		bits                 uint
-	}{{"f16", "enable f16;", "h", 16}, {"f64", "", "lf", 64}} {
+	}{{"f16", "enable f16;", "h", 16}, {"f64", "enable wgpu_f64;", "lf", 64}} {
 		mod, fn := emitMainModule(t, strings.NewReplacer("{T}", ty.name, "{h}", ty.suffix).Replace(ty.enable+`
 @group(0) @binding(0) var<storage, read_write> s: array<{T}>;
 @compute @workgroup_size(1) fn main() {
