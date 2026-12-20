@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.22.11] - 2026-12-20
 
 ### Fixed
 
@@ -14,8 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is a known enable-extension, and using `f64` (the scalar type, `vecN<f64>`, `matCxR<f64>`, `f64(x)`) or an
   `lf` literal without it fails with Rust's "the `wgpu_f64` enable extension is not enabled" at the word that
   needs it. A shader that enabled `wgpu_f64` was rejected as an unknown extension before and now compiles; a
-  shader that used `f64`/`lf` with no enable at all was accepted before and is now rejected. This is Rust
-  parity, not a W3C WGSL requirement: `wgpu_f64` is an implementation-specific extension of upstream naga.
+  shader that used `f64`/`lf` with no enable at all was accepted before and is now rejected. Migration: add
+  `enable wgpu_f64;` to the top of any shader that uses `f64` or `lf`. This is Rust parity, not a W3C WGSL
+  requirement: `wgpu_f64` is an implementation-specific extension of upstream naga.
 
 ## [0.22.10] - 2026-12-16
 
@@ -4834,7 +4835,10 @@ First stable release. Complete WGSL to SPIR-V compilation pipeline (~10K LOC).
 
 ---
 
-[Unreleased]: https://github.com/gogpu/naga/compare/v0.22.7...HEAD
+[Unreleased]: https://github.com/gogpu/naga/compare/v0.22.11...HEAD
+[0.22.11]: https://github.com/gogpu/naga/compare/v0.22.10...v0.22.11
+[0.22.10]: https://github.com/gogpu/naga/compare/v0.22.9...v0.22.10
+[0.22.9]: https://github.com/gogpu/naga/compare/v0.22.8...v0.22.9
 [0.22.8]: https://github.com/gogpu/naga/compare/v0.22.7...v0.22.8
 [0.22.7]: https://github.com/gogpu/naga/compare/v0.22.6...v0.22.7
 [0.22.6]: https://github.com/gogpu/naga/compare/v0.22.5...v0.22.6
