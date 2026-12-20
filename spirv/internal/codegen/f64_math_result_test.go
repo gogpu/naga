@@ -17,6 +17,7 @@ import (
 // because the check needs the validator, not a golden.
 func TestF64MathResultTypes(t *testing.T) {
 	source := `
+enable wgpu_f64;
 var<private> v: vec3<f64>;
 var<private> w: vec3<f64>;
 var<private> m: mat3x3<f64>;

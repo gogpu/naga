@@ -12,7 +12,6 @@
   <a href="https://goreportcard.com/report/github.com/gogpu/naga"><img src="https://goreportcard.com/badge/github.com/gogpu/naga" alt="Go Report Card"></a>
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License"></a>
   <a href="https://github.com/gogpu/naga/releases"><img src="https://img.shields.io/github/v/release/gogpu/naga" alt="Latest Release"></a>
-  <a href="https://github.com/gogpu/naga"><img src="https://img.shields.io/badge/Go-1.25+-00ADD8?logo=go" alt="Go Version"></a>
   <a href="https://github.com/gogpu/naga"><img src="https://img.shields.io/badge/CGO-none-success" alt="Zero CGO"></a>
   <a href="https://github.com/gogpu/gogpu/stargazers"><img src="https://img.shields.io/github/stars/gogpu/gogpu?style=flat&labelColor=555&color=yellow" alt="Stars"></a>
   <a href="https://github.com/gogpu/gogpu/discussions"><img src="https://img.shields.io/github/discussions/gogpu/gogpu?style=flat&labelColor=555&color=blue" alt="Discussions"></a>
@@ -22,7 +21,7 @@
   <sub>Part of the <a href="https://github.com/gogpu">GoGPU</a> ecosystem</sub>
 </p>
 
-
+**Requirements:** Go 1.27 or newer
 
 ---
 
@@ -77,8 +76,6 @@
 ```bash
 go get github.com/gogpu/naga
 ```
-
-**Requirements:** Go 1.25+
 
 ---
 
@@ -286,7 +283,7 @@ pkg.go.dev shows.
 ## Supported WGSL Features
 
 ### Types
-- Scalars: `f16`, `f32`, `f64`, `i16`, `u16` (`enable wgpu_int16;`), `i32`, `u32`, `i64`, `u64`, `bool`
+- Scalars: `f16`, `f32`, `f64` (`enable wgpu_f64;`), `i16`, `u16` (`enable wgpu_int16;`), `i32`, `u32`, `i64`, `u64`, `bool`
 - Vectors: `vec2<T>`, `vec3<T>`, `vec4<T>` (and short aliases: `vec2f`, `vec3i`, `vec4u`, etc.)
 - Matrices: `mat2x2<f32>` ... `mat4x4<f32>` (and short aliases: `mat2x2f`, `mat4x4f`, etc.)
 - Arrays: `array<T, N>`, `array<T>` (runtime-sized, storage buffers)

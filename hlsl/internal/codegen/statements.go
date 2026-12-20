@@ -23,9 +23,11 @@ func (w *Writer) updateExpressionsToBake(fn *ir.Function) {
 	w.needBakeExpressions = make(map[ir.ExpressionHandle]struct{})
 
 	// Count references to each expression
-	refCounts := make(map[ir.ExpressionHandle]int)
+	refCounts := make([]int, len(fn.Expressions))
 	countExprRef := func(h ir.ExpressionHandle) {
-		refCounts[h]++
+		if int(h) < len(refCounts) {
+			refCounts[h]++
+		}
 	}
 
 	// Count references from expressions

@@ -241,6 +241,7 @@ override unused: u32;
 // knows only + - * / and wrote 0.0.
 func TestConstantF64RemainderNotFolded(t *testing.T) {
 	const src = `
+enable wgpu_f64;
 const d: f64 = 5.0lf;
 @group(0) @binding(0) var<storage, read_write> o: array<f64>;
 @compute @workgroup_size(1) fn main() { o[0] = d % 3.0lf; }

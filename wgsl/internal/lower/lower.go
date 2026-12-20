@@ -2949,6 +2949,9 @@ func (l *Lowerer) lowerLiteral(lit *parser.Literal) (ir.ExpressionHandle, error)
 		text := lit.Value
 		// Check for 64-bit suffix: lf
 		if len(text) >= 2 && text[len(text)-2:] == "lf" {
+			// Rust naga's Number::requires_enable_extension (number.rs):
+			// the lf suffix needs wgpu_f64 (gfx-rs/wgpu#10982).
+			l.requireEnable(parser.EnableWgpuF64, parser.WordSpan(lit.Span.Start, lit.Value))
 			text = text[:len(text)-2]
 			v, _ := strconv.ParseFloat(text, 64)
 			value = ir.LiteralF64(v)
@@ -5632,6 +5635,7 @@ func (l *Lowerer) requireAnyEnable(span parser.Span, exts ...string) bool {
 // map_predeclared_type extensions_needed, naga/src/front/wgsl/parse/conv.rs).
 var (
 	f16TypeEnables      = []string{parser.EnableF16}
+	f64TypeEnables      = []string{parser.EnableWgpuF64} // gfx-rs/wgpu#10982
 	int16TypeEnables    = []string{parser.EnableWgpuInt16}
 	rayQueryTypeEnables = []string{parser.EnableWgpuRayQuery, parser.EnableWgpuRayTracingPipeline}
 	coopMatTypeEnables  = []string{parser.EnableWgpuCooperativeMatrix}
@@ -5645,6 +5649,11 @@ func predeclaredTypeEnables(name string) []string {
 	case "f16", "vec2h", "vec3h", "vec4h",
 		"mat2x2h", "mat2x3h", "mat2x4h", "mat3x2h", "mat3x3h", "mat3x4h", "mat4x2h", "mat4x3h", "mat4x4h":
 		return f16TypeEnables
+	case "f64":
+		// Rust naga's map_predeclared_type gates every predeclared type whose
+		// scalar is f64; vecN<f64> and matCxR<f64> reach this case through
+		// their f64 type parameter.
+		return f64TypeEnables
 	case "i16", "u16":
 		return int16TypeEnables
 	case "acceleration_structure", "ray_query", "RayDesc", "RayIntersection":

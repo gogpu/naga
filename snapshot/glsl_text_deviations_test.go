@@ -39,6 +39,14 @@ var glslTextDeviations = []rustDeviation{
 			"dxc rejects the Rust golden and compiles ours",
 		Card:        "P1-HLSL-041",
 		Fingerprint: "80ae935a6a1547bcb4cb6df9631c91e2f1c2c6bffc09b72b6ed2fb95c81faf42"},
+	{Shader: "declarations.frag", File: "glsl-declarations.frag.metal", Kind: deviationIntentional,
+		Reason: "the GLSL frontend gives the float arrays BetaMie and DistanceMul std140's stride of 16, and " +
+			"the struct's member offsets follow it: HGg is at 64, after BetaMie's 48 bytes. The pinned naga " +
+			"declares them `float inner[3]`, 12 bytes in Metal, and writes no padding before HGg, so Metal " +
+			"places it at 28; in a uniform buffer every member after such an array reads the wrong bytes. " +
+			"Ours pads each element to the stride (`struct { float value; char _pad[12]; } inner[3]`), so " +
+			"Metal's offsets are the IR's",
+		Fingerprint: "d0e540168c46ba724532072eab6010962734a05eaeeac42b9281686e24cc442d"},
 }
 
 // Reason texts shared by deviations above.

@@ -1110,7 +1110,7 @@ func (w *Writer) writeEntryPointOutputReturn(value ir.ExpressionHandle) (bool, e
 				if j != 0 {
 					w.write(", ")
 				}
-				w.write("%s.%s.inner[%d]", tmpName, memberName, j)
+				w.write("%s.%s.inner[%d]%s", tmpName, memberName, j, w.elementSuffix(member.Type))
 			}
 			w.write("}")
 			continue

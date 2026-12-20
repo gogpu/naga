@@ -105,11 +105,19 @@ func loadShaderDir(t *testing.T, dir string, origin shaderOrigin) []shaderFile {
 	return shaders
 }
 
-// rustInputSpecDirectives are directives the WGSL spec requires that a vendored
-// Rust input lacks because Rust's frontend does not implement them. They are
-// put before the first line, on that line, so the input's line numbers stay
-// Rust's; the vendored file stays as upstream has it. A redundant enable is
-// valid WGSL, so an entry keeps working once Rust adds the directive.
+// rustInputSpecDirectives are enable directives prepended to a vendored Rust
+// input at load time; the vendored file stays as upstream has it. They are put
+// before the first line, on that line, so the input's line numbers stay Rust's.
+// A redundant enable is valid WGSL, so an entry keeps working once Rust adds
+// the directive.
+//
+// Two kinds:
+//   - W3C WGSL spec requirements that the vendored Rust input lacks because
+//     Rust's frontend does not implement them (`subgroups`).
+//   - Upstream-native counterparts of ours: the vendored pin predates
+//     gfx-rs/wgpu#10982, where Rust naga made the f64 type and the `lf` suffix
+//     require its implementation-specific `enable wgpu_f64;` extension (not a
+//     W3C requirement). A pin after that commit carries the enable itself.
 var rustInputSpecDirectives = map[string]string{
 	// The spec's enable-extensions table: subgroup built-in values and
 	// functions and quad functions need `enable subgroups;`. Rust maps the
@@ -118,6 +126,11 @@ var rustInputSpecDirectives = map[string]string{
 	// cannot carry it.
 	"subgroup-operations": "enable subgroups; ",
 	"int16":               "enable subgroups; ",
+	// Rust parity with gfx-rs/wgpu#10982 (not a W3C requirement): the pinned
+	// Rust predates the wgpu_f64 enable extension, so its f64.wgsl and
+	// conversion-float-to-int.wgsl lack `enable wgpu_f64;`.
+	"f64":                     "enable wgpu_f64; ",
+	"conversion-float-to-int": "enable wgpu_f64; ",
 }
 
 // newShaderFile is the corpus shader read from a file: a Rust input gets the

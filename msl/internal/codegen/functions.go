@@ -6,6 +6,7 @@ import (
 	"sort"
 
 	"github.com/gogpu/naga/backend"
+	"github.com/gogpu/naga/internal/irutil"
 	"github.com/gogpu/naga/internal/unsupported"
 	"github.com/gogpu/naga/ir"
 )
@@ -197,6 +198,19 @@ func (w *Writer) analyzeFuncPassThroughGlobals() {
 	}
 }
 
+// addUsedGlobals adds to used the globals in a space keep selects that fn
+// uses (irutil.UsedGlobals), as Rust naga's writer goes by the function's
+// ModuleInfo uses. naga's SPIR-V frontend, as Rust's, gives every function an
+// expression for every global; an entry point would otherwise take every
+// resource of the module as an argument.
+func (w *Writer) addUsedGlobals(fn *ir.Function, keep func(ir.AddressSpace) bool, used map[uint32]struct{}) {
+	for g := range irutil.UsedGlobals(fn) {
+		if int(g) < len(w.module.GlobalVariables) && keep(w.module.GlobalVariables[g].Space) {
+			used[uint32(g)] = struct{}{}
+		}
+	}
+}
+
 // getEntryPointPassThroughGlobals computes pass-through globals for an entry point's inline function.
 func (w *Writer) getEntryPointPassThroughGlobals(epIdx int) []uint32 {
 	handle := epFuncHandle(epIdx)
@@ -208,17 +222,7 @@ func (w *Writer) getEntryPointPassThroughGlobals(epIdx int) []uint32 {
 
 	fn := &w.module.EntryPoints[epIdx].Function
 	used := make(map[uint32]struct{})
-
-	for _, expr := range fn.Expressions {
-		if gv, ok := expr.Kind.(ir.ExprGlobalVariable); ok {
-			h := uint32(gv.Variable)
-			if int(h) < len(w.module.GlobalVariables) {
-				if needsPassThrough(w.module.GlobalVariables[h].Space) {
-					used[h] = struct{}{}
-				}
-			}
-		}
-	}
+	w.addUsedGlobals(fn, needsPassThrough, used)
 
 	// Transitive: globals used by called functions
 	w.walkStmts(fn.Body, func(call ir.StmtCall) {
@@ -254,17 +258,7 @@ func (w *Writer) getPassThroughGlobals(handle ir.FunctionHandle) []uint32 {
 	fn := &w.module.Functions[handle]
 	used := make(map[uint32]struct{})
 
-	// Collect all globals used directly in expressions
-	for _, expr := range fn.Expressions {
-		if gv, ok := expr.Kind.(ir.ExprGlobalVariable); ok {
-			h := uint32(gv.Variable)
-			if int(h) < len(w.module.GlobalVariables) {
-				if needsPassThrough(w.module.GlobalVariables[h].Space) {
-					used[h] = struct{}{}
-				}
-			}
-		}
-	}
+	w.addUsedGlobals(fn, needsPassThrough, used)
 
 	// Transitive: globals used by called functions
 	w.walkStmts(fn.Body, func(call ir.StmtCall) {
@@ -1391,19 +1385,8 @@ func (w *Writer) writeEntryPointParam(idx int, param string) {
 // declared here. Matches Rust naga writer.rs ~line 7450.
 // Iterates globals in declaration order (like Rust), only emitting those actually used.
 func (w *Writer) writePrivateVarLocals(fn *ir.Function) error {
-	// Build set of referenced private globals from this function's expressions.
 	usedPrivate := make(map[uint32]struct{})
-	for _, expr := range fn.Expressions {
-		gv, ok := expr.Kind.(ir.ExprGlobalVariable)
-		if !ok {
-			continue
-		}
-		if int(gv.Variable) < len(w.module.GlobalVariables) {
-			if w.module.GlobalVariables[gv.Variable].Space == ir.SpacePrivate {
-				usedPrivate[uint32(gv.Variable)] = struct{}{}
-			}
-		}
-	}
+	w.addUsedGlobals(fn, func(s ir.AddressSpace) bool { return s == ir.SpacePrivate }, usedPrivate)
 	// Also check transitively via called functions.
 	if globals, ok := w.funcPassThroughGlobals[w.currentFuncHandle]; ok {
 		for _, h := range globals {
@@ -1522,9 +1505,13 @@ func (w *Writer) writeGlobalExpression(handle ir.ExpressionHandle) error {
 		default:
 			w.write("%s(", typeName)
 		}
+		padded := w.paddedArrays[k.Type]
 		for i, comp := range k.Components {
 			if i > 0 {
 				w.write(", ")
+			}
+			if padded {
+				w.write("{")
 			}
 			// Insert padding initializer for struct members with padding before them
 			if _, isStruct := inner.(ir.StructType); isStruct {
@@ -1535,6 +1522,9 @@ func (w *Writer) writeGlobalExpression(handle ir.ExpressionHandle) error {
 			}
 			if err := w.writeGlobalExpression(comp); err != nil {
 				return err
+			}
+			if padded {
+				w.write("}")
 			}
 		}
 		switch inner.(type) {
@@ -2400,7 +2390,7 @@ func (w *Writer) writeZeroInitMember(accessPath string, typeHandle ir.TypeHandle
 			}
 			w.WriteLine("for (int %s = 0; %s < %d; %s++) {", iterVar, iterVar, size, iterVar)
 			w.PushIndent()
-			elemPath := fmt.Sprintf("%s.inner[%s]", accessPath, iterVar)
+			elemPath := fmt.Sprintf("%s.inner[%s]%s", accessPath, iterVar, w.elementSuffix(typeHandle))
 			if err := w.writeZeroInitMember(elemPath, inner.Base, depth+1); err != nil {
 				return err
 			}
