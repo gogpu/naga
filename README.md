@@ -283,7 +283,7 @@ pkg.go.dev shows.
 ## Supported WGSL Features
 
 ### Types
-- Scalars: `f16`, `f32`, `f64`, `i16`, `u16` (`enable wgpu_int16;`), `i32`, `u32`, `i64`, `u64`, `bool`
+- Scalars: `f16`, `f32`, `f64` (`enable wgpu_f64;`), `i16`, `u16` (`enable wgpu_int16;`), `i32`, `u32`, `i64`, `u64`, `bool`
 - Vectors: `vec2<T>`, `vec3<T>`, `vec4<T>` (and short aliases: `vec2f`, `vec3i`, `vec4u`, etc.)
 - Matrices: `mat2x2<f32>` ... `mat4x4<f32>` (and short aliases: `mat2x2f`, `mat4x4f`, etc.)
 - Arrays: `array<T, N>`, `array<T>` (runtime-sized, storage buffers)
