@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.22.12] - 2026-12-26
 
 ### Changed
 
@@ -4846,7 +4846,8 @@ First stable release. Complete WGSL to SPIR-V compilation pipeline (~10K LOC).
 
 ---
 
-[Unreleased]: https://github.com/gogpu/naga/compare/v0.22.11...HEAD
+[Unreleased]: https://github.com/gogpu/naga/compare/v0.22.12...HEAD
+[0.22.12]: https://github.com/gogpu/naga/compare/v0.22.11...v0.22.12
 [0.22.11]: https://github.com/gogpu/naga/compare/v0.22.10...v0.22.11
 [0.22.10]: https://github.com/gogpu/naga/compare/v0.22.9...v0.22.10
 [0.22.9]: https://github.com/gogpu/naga/compare/v0.22.8...v0.22.9
