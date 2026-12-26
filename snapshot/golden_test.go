@@ -303,6 +303,13 @@ func goldenHLSL(module *ir.Module, shader string) (string, error) {
 }
 
 func goldenMSL(module *ir.Module, shader string) (string, error) {
+	code, _, err := goldenMSLCompile(module, shader)
+	return code, err
+}
+
+// goldenMSLCompile is goldenMSL returning the options it compiled with, so
+// the corpus benchmark compiles its shaders exactly as the goldens do.
+func goldenMSLCompile(module *ir.Module, shader string) (string, msl.Options, error) {
 	opts := msl.DefaultOptions()
 	opts.LangVersion = msl.Version1_0
 	// The goldens check ReadZeroSkipWrite, the policy they were written with.
@@ -324,7 +331,7 @@ func goldenMSL(module *ir.Module, shader string) (string, error) {
 	if errors.As(err, &vErr) && vErr.Space == backend.VersionMSL {
 		rust, rustErr := readRustMSLConfig(shader)
 		if rustErr != nil {
-			return "", rustErr
+			return "", opts, rustErr
 		}
 		opts.LangVersion = rust.LangVersion
 		if v, ok := goldenMSLVersions[shader]; ok {
@@ -332,7 +339,7 @@ func goldenMSL(module *ir.Module, shader string) (string, error) {
 		}
 		code, _, err = msl.Compile(module, opts)
 	}
-	return code, err
+	return code, opts, err
 }
 
 // goldenMSLVersions is the MSL version of the goldens of shaders that Rust
