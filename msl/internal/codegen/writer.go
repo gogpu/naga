@@ -1803,7 +1803,9 @@ func (w *Writer) registerNames() error {
 // Output helpers
 
 // write writes text to the output without indentation or newline.
-// If args are provided, uses fmt.Fprintf.
+// With no args, format is written verbatim. With args, the fast path writes
+// %s (string), %d (built-in integer) and %% directly; anything else goes
+// through fmt.Fprintf, so the output matches fmt for calls with arguments.
 //
 //nolint:goprintffuncname
 func (w *Writer) write(format string, args ...any) {
