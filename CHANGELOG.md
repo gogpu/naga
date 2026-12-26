@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **MSL: `Writer.write` writes `%s`, `%d` and `%%` without `fmt`** (by @cssbruno, based on #283). The MSL
+  writer formatted every string and integer through `fmt.Fprintf`; it now writes `%s` (string arguments),
+  `%d` (built-in integer arguments) and `%%` itself, and leaves any other verb, flag, named type or argument
+  count to `fmt`, so the output is unchanged. A measurement over the snapshot corpus shows no measurable
+  speedup (sec/op within noise) and a small allocation increase (B/op +0.07%, allocs/op +0.15%), so this is
+  the MSL consistency piece of #281, not a performance fix.
+
 ## [0.22.11] - 2026-12-20
 
 ### Fixed
