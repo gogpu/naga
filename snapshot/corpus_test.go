@@ -70,7 +70,7 @@ func (o shaderOrigin) String() string {
 // loadCorpus returns every corpus shader (Rust and own) sorted by name. Names
 // are unique across both corpora: a shader is identified by name alone in
 // reference and golden file names.
-func loadCorpus(t *testing.T) []shaderFile {
+func loadCorpus(t testing.TB) []shaderFile {
 	t.Helper()
 	shaders := append(loadShaderDir(t, rustInputDir, originRust), loadShaderDir(t, ownInputDir, originOwn)...)
 	if len(shaders) == 0 {
@@ -85,7 +85,7 @@ func loadCorpus(t *testing.T) []shaderFile {
 	return shaders
 }
 
-func loadShaderDir(t *testing.T, dir string, origin shaderOrigin) []shaderFile {
+func loadShaderDir(t testing.TB, dir string, origin shaderOrigin) []shaderFile {
 	t.Helper()
 	entries, err := os.ReadDir(dir)
 	if err != nil {
