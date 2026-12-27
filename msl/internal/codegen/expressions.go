@@ -1975,7 +1975,7 @@ func (w *Writer) writeMath(mathExpr ir.ExprMath) error {
 	case ir.MathFirstLeadingBit:
 		// Rust naga uses metal::select patterns:
 		//   signed:   metal::select(31 - metal::clz(metal::select(v, ~v, v < 0)), T(-1), v == 0 || v == -1)
-		//   unsigned: metal::select(31 - metal::clz(v), T(-1), v == 0 || v == -1)
+		//   unsigned: metal::select(31 - metal::clz(v), T(-1), v == 0)
 		scalar := w.getExpressionScalarType(mathExpr.Arg)
 		isSigned := scalar != nil && scalar.Kind == ir.ScalarSint
 		bitWidth := uint8(4) // default 32-bit
@@ -2011,15 +2011,19 @@ func (w *Writer) writeMath(mathExpr ir.ExprMath) error {
 		w.write("), ")
 		// Default value: T(-1)
 		w.write("%s(-1), ", resultType)
-		// Condition: v == 0 || v == -1
+		// Only signed operands treat all ones as a sentinel.
 		if err := w.writeExpression(mathExpr.Arg); err != nil {
 			return err
 		}
-		w.write(" == 0 || ")
-		if err := w.writeExpression(mathExpr.Arg); err != nil {
-			return err
+		w.write(" == 0")
+		if isSigned {
+			w.write(" || ")
+			if err := w.writeExpression(mathExpr.Arg); err != nil {
+				return err
+			}
+			w.write(" == -1")
 		}
-		w.write(" == -1)")
+		w.write(")")
 		return nil
 
 	case ir.MathExtractBits:

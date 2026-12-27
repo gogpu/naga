@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "desc": "firstLeadingBit of run-time u32 (0, 1, 0x80000000, 0xFFFFFFFE, 0xFFFFFFFF) and the same bits as i32 (0, 1, INT_MIN, -2, -1): -1, 0, 31, 31, 31 and -1, 0, 30, 0, -1 (MSL returned -1 for u32 all ones)",
+  "entry": "main",
+  "workgroups": [1, 1, 1],
+  "bindings": [
+    {"binding": 0, "kind": "storage-read",
+     "words": [0, 1, "0x80000000", "0xfffffffe", "0xffffffff"]},
+    {"binding": 1, "kind": "storage-rw", "len": 11, "fill": "0xDEADBEEF",
+     "expect": [["0xffffffff", 0, 31, 31, 31, "0xffffffff", 0, 30, 0, "0xffffffff", "fill"]]}
+  ]
+}

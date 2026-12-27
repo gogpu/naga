@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **MSL: unsigned `firstLeadingBit` of all ones returns 31.** The MSL writer tested every operand against the
+  signed sentinel, `v == 0 || v == -1`, so on Metal `firstLeadingBit(0xFFFFFFFFu)` returned `0xFFFFFFFF` (-1)
+  instead of 31. The `v == -1` test is now written for signed operands only, as Rust naga writes it; scalars
+  and vectors both. The `bits` and `bits-optimized-msl` MSL outputs now match Rust naga's and their deviation
+  entries are removed. The readback cases `bits/first-leading-bit-rt` and `bits/first-leading-bit-lit` cover
+  0, 1, the sign bit, -2 and all ones, unsigned and signed.
+
 ## [0.22.12] - 2026-12-26
 
 ### Changed

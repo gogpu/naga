@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "desc": "firstLeadingBit of literal u32 (0, 1, 0x80000000, 0xFFFFFFFE, 0xFFFFFFFF) and i32 (0, 1, INT_MIN, -2, -1), folded by the constant evaluator: -1, 0, 31, 31, 31 and -1, 0, 30, 0, -1",
+  "entry": "main",
+  "workgroups": [1, 1, 1],
+  "bindings": [
+    {"binding": 0, "kind": "storage-rw", "len": 11, "fill": "0xDEADBEEF",
+     "expect": [["0xFFFFFFFF", 0, 31, 31, 31, "0xFFFFFFFF", 0, 30, 0, "0xFFFFFFFF", "fill"]]}
+  ]
+}
