@@ -615,10 +615,22 @@ struct Out { v: u32 };
 @group(0) @binding(1) var<storage, read_write> out: Out;
 @compute @workgroup_size(1) fn main() { out.v = firstLeadingBit(inp.v); }
 `
-	code := compileWGSL(t, src)
-	// MSL uses clz for leading bit calculations.
-	if !strings.Contains(code, "clz") && !strings.Contains(code, "firstLeadingBit") {
-		t.Error("Expected clz or firstLeadingBit in output")
+	for _, tc := range []struct {
+		typ    string
+		signed bool
+	}{
+		{"u32", false}, {"vec2<u32>", false},
+		{"i32", true}, {"vec2<i32>", true},
+	} {
+		t.Run(tc.typ, func(t *testing.T) {
+			code := compileWGSL(t, strings.ReplaceAll(src, "u32", tc.typ))
+			mustContainMSL(t, code, "clz(")
+			mustContainMSL(t, code, " == 0")
+			// For an all-ones input WGSL returns 31 unsigned and -1 signed.
+			if got := strings.Contains(code, " == -1"); got != tc.signed {
+				t.Errorf("all-ones sentinel check = %t, want %t in generated MSL:\n%s", got, tc.signed, code)
+			}
+		})
 	}
 }
 
