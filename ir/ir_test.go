@@ -444,6 +444,7 @@ func TestRayQueryFunctionInterface(t *testing.T) {
 		name string
 		fun  RayQueryFunction
 	}{
+		{"Begin", RayQueryBegin{}},
 		{"Initialize", RayQueryInitialize{}},
 		{"Proceed", RayQueryProceed{}},
 		{"Terminate", RayQueryTerminate{}},

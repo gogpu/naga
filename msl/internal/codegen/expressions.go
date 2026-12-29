@@ -4017,45 +4017,5 @@ func (w *Writer) writeRestrictedIndex(indexHandle ir.ExpressionHandle, maxIndex 
 	return nil
 }
 
-// writeRayQueryGetIntersection writes a RayIntersection struct construction
-// from the Metal intersection result. Matches Rust naga MSL backend.
-func (w *Writer) writeRayQueryGetIntersection(e ir.ExprRayQueryGetIntersection) error {
-	if w.module.SpecialTypes.RayIntersection == nil {
-		return fmt.Errorf("RayIntersection type not found in module SpecialTypes")
-	}
-	typeName := w.getTypeName(*w.module.SpecialTypes.RayIntersection)
-	w.write("%s {_map_intersection_type(", typeName)
-	if err := w.writeExpression(e.Query); err != nil {
-		return err
-	}
-	w.write(".intersection.type)")
-	fields := []string{
-		"distance",
-		"user_instance_id",
-		"instance_id",
-		"",
-		"geometry_id",
-		"primitive_id",
-		"triangle_barycentric_coord",
-		"triangle_front_facing",
-		"",
-		"object_to_world_transform",
-		"world_to_object_transform",
-	}
-	for _, field := range fields {
-		w.write(", ")
-		if field == "" {
-			w.write("{}")
-		} else {
-			if err := w.writeExpression(e.Query); err != nil {
-				return err
-			}
-			w.write(".intersection.%s", field)
-		}
-	}
-	w.write("}")
-	return nil
-}
-
 // Unused but included for completeness
 var _ = math.Float32frombits

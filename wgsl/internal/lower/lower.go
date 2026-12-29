@@ -1558,9 +1558,15 @@ func (l *Lowerer) lowerLocalVar(v *parser.VarDecl, target *[]ir.Statement) error
 
 	// Backends zero a variable without an initializer once, at function
 	// entry. Inside a loop the declaration runs on every iteration and makes
-	// a new zero value each time, so it stores one (Rust naga, #9489).
+	// a new zero value each time, so it stores one (Rust naga, #9489). Nothing
+	// can be stored to a ray query, which has a statement of its own instead.
 	if initHandle == nil && l.isInsideLoop {
-		if _, isRayQuery := l.module.Types[typeHandle].Inner.(ir.RayQueryType); !isRayQuery {
+		if _, isRayQuery := l.module.Types[typeHandle].Inner.(ir.RayQueryType); isRayQuery {
+			*target = append(*target, ir.Statement{Kind: ir.StmtRayQuery{
+				Query: exprHandle,
+				Fun:   ir.RayQueryBegin{},
+			}})
+		} else {
 			zero, err := l.addExpression(ir.Expression{Kind: ir.ExprZeroValue{Type: typeHandle}})
 			if err != nil {
 				return err
@@ -8409,30 +8415,10 @@ func (l *Lowerer) lowerRayQueryCall(name string, args []parser.Expr, target *[]i
 		if err != nil {
 			return 0, fmt.Errorf("rayQueryInitialize descriptor: %w", err)
 		}
-		// Flush emitter before RayQuery statement (matching Rust naga:
-		// emitter.finish() → push RayQuery → emitter.start())
-		if l.emitStateStart != nil && l.currentEmitTarget != nil {
-			start := *l.emitStateStart
-			if l.currentExprIdx > start {
-				*l.currentEmitTarget = append(*l.currentEmitTarget, ir.Statement{Kind: ir.StmtEmit{
-					Range: ir.Range{Start: start, End: l.currentExprIdx},
-				}})
-			}
-		}
-		*target = append(*target, ir.Statement{
-			Kind: ir.StmtRayQuery{
-				Query: query,
-				Fun: ir.RayQueryInitialize{
-					AccelerationStructure: accelStruct,
-					Descriptor:            descriptor,
-				},
-			},
-		})
-		// Restart emitter after the RayQuery statement
-		if l.emitStateStart != nil {
-			newStart := l.currentExprIdx
-			l.emitStateStart = &newStart
-		}
+		l.appendRayQuery(query, ir.RayQueryInitialize{
+			AccelerationStructure: accelStruct,
+			Descriptor:            descriptor,
+		}, target)
 		return 0, nil
 
 	case "rayQueryProceed":
@@ -8506,12 +8492,7 @@ func (l *Lowerer) lowerRayQueryCall(name string, args []parser.Expr, target *[]i
 		if err := l.concretizeFloatInto(&hitT); err != nil {
 			return 0, err
 		}
-		*target = append(*target, ir.Statement{
-			Kind: ir.StmtRayQuery{
-				Query: query,
-				Fun:   ir.RayQueryGenerateIntersection{HitT: hitT},
-			},
-		})
+		l.appendRayQuery(query, ir.RayQueryGenerateIntersection{HitT: hitT}, target)
 		return 0, nil
 
 	case "rayQueryConfirmIntersection":
@@ -8550,6 +8531,24 @@ func (l *Lowerer) lowerRayQueryCall(name string, args []parser.Expr, target *[]i
 
 	default:
 		return 0, fmt.Errorf("unknown ray query function: %s", name)
+	}
+}
+
+// appendRayQuery appends a ray query statement after an emit of the pending
+// expressions, which the operands of fun can be (Rust naga: emitter.finish,
+// push, emitter.start).
+func (l *Lowerer) appendRayQuery(query ir.ExpressionHandle, fun ir.RayQueryFunction, target *[]ir.Statement) {
+	if l.emitStateStart != nil && l.currentEmitTarget != nil {
+		if start := *l.emitStateStart; l.currentExprIdx > start {
+			*l.currentEmitTarget = append(*l.currentEmitTarget, ir.Statement{Kind: ir.StmtEmit{
+				Range: ir.Range{Start: start, End: l.currentExprIdx},
+			}})
+		}
+	}
+	*target = append(*target, ir.Statement{Kind: ir.StmtRayQuery{Query: query, Fun: fun}})
+	if l.emitStateStart != nil {
+		restart := l.currentExprIdx
+		l.emitStateStart = &restart
 	}
 }
 

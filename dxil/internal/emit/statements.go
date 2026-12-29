@@ -4877,6 +4877,10 @@ func (e *Emitter) getQuadOpFunc(ol overloadType) *module.Function {
 // Reference: DXC DXIL.rst ray query opcodes 178-215
 func (e *Emitter) emitStmtRayQuery(fn *ir.Function, rq ir.StmtRayQuery) error {
 	switch rqf := rq.Fun.(type) {
+	case ir.RayQueryBegin:
+		// Nothing tracks the state of the query.
+		return nil
+
 	case ir.RayQueryInitialize:
 		return e.emitRayQueryInitialize(fn, rq.Query, rqf)
 

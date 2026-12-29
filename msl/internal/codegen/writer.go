@@ -222,9 +222,14 @@ type Writer struct {
 	absHelpers []absHelper
 	negHelpers []absHelper
 
+	// rayIntersectionHelpers tracks the RayIntersection helpers to emit: true
+	// for the committed intersection, false for the candidate.
+	rayIntersectionHelpers []bool
+
 	// The first expression (lowest handle) of the function being written
 	// that needs each helper, parallel to helperOverloads, dotWrappers,
-	// f2iHelpers, absHelpers and negHelpers. Rust naga writes a function's
+	// f2iHelpers, absHelpers, negHelpers and rayIntersectionHelpers. Rust naga
+	// writes a function's
 	// wrapped helpers in expression-handle order (write_wrapped_functions
 	// walks func_ctx.expressions), whatever their kind; the helpers new to a
 	// function are emitted sorted by these handles.
@@ -233,12 +238,11 @@ type Writer struct {
 	f2iHelpersUse      []helperUse
 	absHelpersUse      []helperUse
 	negHelpersUse      []helperUse
+
+	rayIntersectionHelpersUse []helperUse
+
 	// currentExpr is the expression writeExpressionKind is writing.
 	currentExpr ir.ExpressionHandle
-
-	// needsRayQuery is set to true when the module contains RayQuery types,
-	// triggering emission of the _RayQuery struct and _map_intersection_type helper.
-	needsRayQuery bool
 
 	// modfResultTypes tracks the modf result struct variants needed (by scalar/vector type).
 	// Each entry describes a _modf_result_* struct to emit.
@@ -401,13 +405,19 @@ const fallbackName = "unnamed"
 
 // call generates a unique name based on the given base.
 // Matches Rust naga Namer::call behavior:
-//   - sanitize base name
+//   - sanitize base name, and put gen_ before a reserved prefix
 //   - if first use: return base (with trailing _ if ends with digit or is keyword)
 //   - if already used: append _{N} suffix with per-base counter
 func (n *namer) call(base string) string {
 	sanitized := sanitizeName(base)
 	if sanitized == "" {
 		sanitized = fallbackName
+	}
+	for _, prefix := range rayReservedPrefixes {
+		if strings.HasPrefix(sanitized, prefix) {
+			sanitized = "gen_" + sanitized
+			break
+		}
 	}
 
 	count, exists := n.perBase[sanitized]
@@ -550,13 +560,10 @@ func (w *Writer) writeModule() error {
 	// 1c. Scan globals for runtime-sized arrays → _mslBufferSizes struct members
 	w.scanBufferSizeGlobals()
 
-	// 1d. Scan types for RayQuery → _RayQuery struct and _map_intersection_type helper
-	w.scanRayQueryTypes()
-
-	// 1e. Pre-scan for ClampToEdge texture sampling.
+	// 1d. Pre-scan for ClampToEdge texture sampling.
 	w.scanClampToEdge()
 
-	// 1f. Pre-scan all expressions for modf/frexp/atomic-compare-exchange types.
+	// 1e. Pre-scan all expressions for modf/frexp/atomic-compare-exchange types.
 	// This ensures all wrapped struct variants are registered even when the
 	// expression writer optimizes away the wrapper call.
 	w.scanWrappedMathTypes()
@@ -606,6 +613,7 @@ func (w *Writer) writeModule() error {
 		f2iHelpersAfter   int // count of f2iHelpers after writing this function
 		absHelpersAfter   int // count of absHelpers after writing this function
 		negHelpersAfter   int // count of negHelpers after writing this function
+		rayHelpersAfter   int // count of rayIntersectionHelpers after writing this function
 		isRegularFunction bool
 	}
 	var funcOutputs []funcOutput
@@ -627,6 +635,7 @@ func (w *Writer) writeModule() error {
 			f2iHelpersAfter:   len(w.f2iHelpers),
 			absHelpersAfter:   len(w.absHelpers),
 			negHelpersAfter:   len(w.negHelpers),
+			rayHelpersAfter:   len(w.rayIntersectionHelpers),
 			isRegularFunction: true,
 		})
 	}
@@ -651,6 +660,7 @@ func (w *Writer) writeModule() error {
 			f2iHelpersAfter:   len(w.f2iHelpers),
 			absHelpersAfter:   len(w.absHelpers),
 			negHelpersAfter:   len(w.negHelpers),
+			rayHelpersAfter:   len(w.rayIntersectionHelpers),
 			isRegularFunction: false,
 		})
 	}
@@ -674,13 +684,12 @@ func (w *Writer) writeModule() error {
 	wrappedFuncsCode := w.Out.String()
 
 	// 6. Now we know the effective Metal version and which helpers are needed.
-	//    Assemble final output: header, DefaultConstructible, RayQuery,
+	//    Assemble final output: header, DefaultConstructible,
 	//    types, wrapped structs, wrapped funcs, constants, then functions
 	//    with demand-driven helper interleaving.
 	w.Out = typesOut
 	w.writeHeader()
 	w.writeDefaultConstructible()
-	w.writeRayQueryStruct()
 	w.Out.WriteString(typesCode)
 	w.Out.WriteString(wrappedStructsCode)
 
@@ -709,6 +718,7 @@ func (w *Writer) writeModule() error {
 	prevF2I := 0
 	prevAbs := 0
 	prevNeg := 0
+	prevRay := 0
 	for _, fo := range funcOutputs {
 		// Emit new helpers needed by this function
 		newHelpers := w.helperOverloads[prevHelpers:fo.helpersAfter]
@@ -716,6 +726,7 @@ func (w *Writer) writeModule() error {
 		newF2I := w.f2iHelpers[prevF2I:fo.f2iHelpersAfter]
 		newAbs := w.absHelpers[prevAbs:fo.absHelpersAfter]
 		newNeg := w.negHelpers[prevNeg:fo.negHelpersAfter]
+		newRay := w.rayIntersectionHelpers[prevRay:fo.rayHelpersAfter]
 
 		// Check if this function uses ClampToEdge
 		needsClampToEdge := false
@@ -750,7 +761,7 @@ func (w *Writer) writeModule() error {
 		}
 		needsExternalHelpers := needsExtSample || needsExtLoad || needsExtDimensions
 
-		if len(newHelpers) > 0 || len(newDotWrappers) > 0 || len(newF2I) > 0 || len(newAbs) > 0 || len(newNeg) > 0 || needsClampToEdge || needsExternalHelpers {
+		if len(newHelpers) > 0 || len(newDotWrappers) > 0 || len(newF2I) > 0 || len(newAbs) > 0 || len(newNeg) > 0 || len(newRay) > 0 || needsClampToEdge || needsExternalHelpers {
 			// Blank line before helpers if there are regular functions before them
 			if fo.isRegularFunction {
 				w.WriteLine("")
@@ -763,6 +774,7 @@ func (w *Writer) writeModule() error {
 				f2i:    [2]int{prevF2I, fo.f2iHelpersAfter},
 				abs:    [2]int{prevAbs, fo.absHelpersAfter},
 				neg:    [2]int{prevNeg, fo.negHelpersAfter},
+				ray:    [2]int{prevRay, fo.rayHelpersAfter},
 			})
 			if needsClampToEdge && !needsExtSample {
 				w.writeTextureSampleBaseClampToEdge()
@@ -779,11 +791,11 @@ func (w *Writer) writeModule() error {
 			helpersStr := w.Out.String()
 			w.Out = savedOut
 
-			// Trim trailing blank when followed by a function (which has its own blank)
-			if fo.isRegularFunction && helpersStr != "" {
-				helpersStr = strings.TrimRight(helpersStr, "\n") + "\n"
-			}
 			w.Out.WriteString(helpersStr)
+			// The blank line of the function is before its helpers.
+			if fo.isRegularFunction {
+				fo.code = strings.TrimPrefix(fo.code, "\n")
+			}
 		}
 
 		w.Out.WriteString(fo.code)
@@ -792,6 +804,7 @@ func (w *Writer) writeModule() error {
 		prevF2I = fo.f2iHelpersAfter
 		prevAbs = fo.absHelpersAfter
 		prevNeg = fo.negHelpersAfter
+		prevRay = fo.rayHelpersAfter
 	}
 
 	return nil
@@ -830,41 +843,6 @@ func (w *Writer) scanBufferSizeGlobals() {
 		}
 	}
 	w.needsSizesBuffer = len(w.bufferSizeGlobals) > 0
-}
-
-// scanRayQueryTypes scans the module for RayQuery types.
-// If any are found, needsRayQuery is set to true so the _RayQuery struct
-// and _map_intersection_type helper are emitted.
-func (w *Writer) scanRayQueryTypes() {
-	for _, typ := range w.module.Types {
-		if _, ok := typ.Inner.(ir.RayQueryType); ok {
-			w.needsRayQuery = true
-			return
-		}
-	}
-}
-
-// writeRayQueryStruct emits the _RayQuery struct and _map_intersection_type helper.
-// Matches Rust naga output for Metal 2.4+ ray tracing shaders; a lower
-// Options.LangVersion was refused by checkModuleVersion.
-func (w *Writer) writeRayQueryStruct() {
-	if !w.needsRayQuery {
-		return
-	}
-	w.WriteLine("struct _RayQuery {")
-	w.PushIndent()
-	w.WriteLine("metal::raytracing::intersector<metal::raytracing::instancing, metal::raytracing::triangle_data, metal::raytracing::world_space_data> intersector;")
-	w.WriteLine("metal::raytracing::intersector<metal::raytracing::instancing, metal::raytracing::triangle_data, metal::raytracing::world_space_data>::result_type intersection;")
-	w.WriteLine("bool ready = false;")
-	w.PopIndent()
-	w.WriteLine("};")
-	w.WriteLine("constexpr metal::uint _map_intersection_type(const metal::raytracing::intersection_type ty) {")
-	w.PushIndent()
-	w.WriteLine("return ty==metal::raytracing::intersection_type::triangle ? 1 : ")
-	w.WriteLine("    ty==metal::raytracing::intersection_type::bounding_box ? 4 : 0;")
-	w.PopIndent()
-	w.WriteLine("}")
-	w.WriteLine("")
 }
 
 // writeModfFrexpStructs emits _modf_result_* and _frexp_result_* struct definitions
@@ -1396,10 +1374,10 @@ func (w *Writer) writeHeader() {
 	w.WriteLine("#include <simd/simd.h>")
 	w.WriteLine("")
 	w.WriteLine("using metal::uint;")
-	// Trailing blank line is omitted when DefaultConstructible or _RayQuery follows
+	// Trailing blank line is omitted when DefaultConstructible follows
 	// immediately. Matches Rust naga output where the struct starts right after
 	// "using metal::uint;".
-	if !w.needsDefaultConstructible && !w.needsRayQuery {
+	if !w.needsDefaultConstructible {
 		w.WriteLine("")
 	}
 }
@@ -1916,7 +1894,7 @@ func appendInt(dst []byte, v any) []byte {
 // wrappedHelperRanges are the [from, to) indexes of the helpers of each kind
 // that one function registered first.
 type wrappedHelperRanges struct {
-	divMod, dot, f2i, abs, neg [2]int
+	divMod, dot, f2i, abs, neg, ray [2]int
 }
 
 // writeWrappedHelpers writes the helpers in ranges in the order of the
@@ -1940,6 +1918,7 @@ func (w *Writer) writeWrappedHelpers(r wrappedHelperRanges) {
 	add(r.divMod, w.helperOverloadsUse, func(i int) { w.writeDivModHelper(w.helperOverloads[i]) })
 	add(r.abs, w.absHelpersUse, func(i int) { w.writeAbsHelper(w.absHelpers[i]) })
 	add(r.dot, w.dotWrappersUse, func(i int) { w.writeDotWrapper(w.dotWrappers[i]) })
+	add(r.ray, w.rayIntersectionHelpersUse, func(i int) { w.writeRayIntersectionHelper(w.rayIntersectionHelpers[i]) })
 	sort.SliceStable(all, func(a, b int) bool { return all[a].use < all[b].use })
 	for _, p := range all {
 		p.write()

@@ -204,6 +204,11 @@ type Options struct {
 	// Options keeps the guards.
 	SkipIntDivChecks bool
 
+	// SkipRayQueryInitTracking leaves out the variables that track the state of
+	// each ray query and the checks that use them (Rust naga's
+	// ray_query_initialization_tracking = false).
+	SkipRayQueryInitTracking bool
+
 	// FakeMissingBindings generates placeholder bindings for resources
 	// that are referenced but not in the PerEntryPointMap.
 	FakeMissingBindings bool

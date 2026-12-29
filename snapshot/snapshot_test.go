@@ -2423,6 +2423,12 @@ func readRustMSLConfigFrom(tomlPath string) (msl.Options, error) {
 				opts.FakeMissingBindings = strings.TrimSpace(parts[1]) == "true"
 			}
 		}
+		if strings.HasPrefix(trimmed, "ray_query_initialization_tracking") {
+			parts := strings.SplitN(trimmed, "=", 2)
+			if len(parts) == 2 {
+				opts.SkipRayQueryInitTracking = strings.TrimSpace(parts[1]) != "true"
+			}
+		}
 		if strings.HasPrefix(trimmed, "zero_initialize_workgroup_memory") {
 			parts := strings.SplitN(trimmed, "=", 2)
 			if len(parts) == 2 {

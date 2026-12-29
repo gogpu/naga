@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **IR: `ir.RayQueryBegin`**, a `RayQueryFunction` that makes the query a new variable (Rust naga's
+  `RayQueryFunction::Begin`). The WGSL frontend writes it for a `ray_query` declared inside a loop; code that
+  switches over the ray query functions needs a case for it.
+- **MSL: `Options.SkipRayQueryInitTracking`** (Rust naga's `ray_query_initialization_tracking = false`) leaves out
+  the ray query state variables and the ray validity checks.
+
+### Fixed
+
+- **MSL: ray queries use `metal::raytracing::intersection_query`** as Rust naga does, instead of an `intersector`
+  that traced the whole ray in one step. `rayQueryProceed` now stops at each candidate, and
+  `rayQueryGetCandidateIntersection`, `rayQueryConfirmIntersection`, `rayQueryGenerateIntersection` and
+  `rayQueryTerminate` work, so non-opaque triangles and AABB geometry can be traced. Invalid rays and calls out of
+  order are ignored, as in the SPIR-V backend. The five ray query shaders of the Rust corpus now match Rust's MSL.
+- **SPIR-V: a `ray_query` declared in a loop starts each iteration uninitialized** instead of in the state the last
+  iteration left it in.
+- **WGSL: `rayQueryGenerateIntersection` accepts a computed distance.** The expression was not emitted before the
+  statement, so `rayQueryGenerateIntersection(&q, -b - sqrt(d))` failed validation.
+
 ## [0.22.12] - 2026-12-26
 
 ### Changed

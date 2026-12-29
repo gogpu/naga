@@ -60,7 +60,7 @@ var walkerRegistry = []any{
 	ir.AtomicAdd{}, ir.AtomicSubtract{}, ir.AtomicAnd{}, ir.AtomicExclusiveOr{},
 	ir.AtomicInclusiveOr{}, ir.AtomicMin{}, ir.AtomicMax{}, ir.AtomicExchange{},
 	// ir.RayQueryFunction
-	ir.RayQueryInitialize{}, ir.RayQueryProceed{}, ir.RayQueryTerminate{},
+	ir.RayQueryBegin{}, ir.RayQueryInitialize{}, ir.RayQueryProceed{}, ir.RayQueryTerminate{},
 	ir.RayQueryGenerateIntersection{}, ir.RayQueryConfirmIntersection{},
 	// ir.GatherMode
 	ir.GatherBroadcastFirst{}, ir.GatherBroadcast{}, ir.GatherShuffle{},
