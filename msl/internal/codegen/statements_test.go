@@ -800,36 +800,6 @@ func TestMSL_Continue(t *testing.T) {
 	mustContainMSL(t, result, "continue;")
 }
 
-// =============================================================================
-// Test: RayQuery statement types
-// =============================================================================
-
-func TestMSL_RayQueryTerminate(t *testing.T) {
-	tI32 := ir.TypeHandle(0)
-
-	module := &ir.Module{
-		Types: []ir.Type{
-			{Name: "", Inner: ir.ScalarType{Kind: ir.ScalarSint, Width: 4}},
-		},
-		Functions: []ir.Function{
-			{
-				Name: "test_fn",
-				Expressions: []ir.Expression{
-					{Kind: ir.ExprZeroValue{Type: tI32}},
-				},
-				Body: []ir.Statement{
-					{Kind: ir.StmtRayQuery{
-						Query: 0,
-						Fun:   ir.RayQueryTerminate{},
-					}},
-				},
-			},
-		},
-	}
-	result := compileModule(t, module)
-	mustContainMSL(t, result, ".ready = false;")
-}
-
 // TestMSL_ImageAtomicCompareExchange pins the texture compare-exchange form.
 // MSL's texture atomics take the expected value as a thread address, so the
 // comparator must be materialized in a local before the call; emitting

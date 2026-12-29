@@ -287,7 +287,7 @@ func (w *Writer) writeTypeInnerName(handle ir.TypeHandle, inner ir.TypeInner, ac
 		return Namespace + "raytracing::instance_acceleration_structure"
 
 	case ir.RayQueryType:
-		return "_RayQuery"
+		return rayQueryTypeName
 
 	case ir.BindingArrayType:
 		// Metal binding arrays use NagaArgumentBufferWrapper for indirection.

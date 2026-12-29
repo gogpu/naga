@@ -202,6 +202,7 @@
          %_50 = OpLabel
                OpBranch %_26
          %_51 = OpLabel
+               OpStore %_19 %_20
          %_52 = OpLoad %_4 %_15
          %_53 = OpConvertUToF %_6 %_52
          %_54 = OpCompositeConstruct %_7 %_53 %_53 %_53

@@ -11174,6 +11174,18 @@ func (e *ExpressionEmitter) emitRayQuery(stmt ir.StmtRayQuery) error {
 	voidTypeID := e.backend.getVoidType()
 
 	switch fun := stmt.Fun.(type) {
+	case ir.RayQueryBegin:
+		// The query is a new variable, which nothing initialized yet.
+		u32TypeID, err := e.backend.emitScalarType(ir.ScalarType{Kind: ir.ScalarUint, Width: 4})
+		if err != nil {
+			return err
+		}
+		zeroID := e.backend.builder.AddConstant(u32TypeID, 0)
+		ib := e.newIB()
+		ib.AddWord(trackers.initializedTracker)
+		ib.AddWord(zeroID)
+		e.backend.builder.funcAppend(ib.Build(spvenums.OpStore))
+
 	case ir.RayQueryInitialize:
 		accelID, err := e.emitExpression(fun.AccelerationStructure)
 		if err != nil {

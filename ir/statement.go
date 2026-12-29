@@ -286,6 +286,14 @@ type RayQueryFunction interface {
 	rayQueryFunction()
 }
 
+// RayQueryBegin makes the query a new variable: whatever an earlier use left in
+// it is gone. The WGSL frontend writes it for a ray_query declared in a loop,
+// which has no zero value to store on each iteration (Rust naga's
+// RayQueryFunction::Begin).
+type RayQueryBegin struct{}
+
+func (RayQueryBegin) rayQueryFunction() {}
+
 // RayQueryInitialize initializes a RayQuery object.
 type RayQueryInitialize struct {
 	AccelerationStructure ExpressionHandle

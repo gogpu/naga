@@ -444,7 +444,7 @@ func walkAtomicFunction[O handleOp](fun ir.AtomicFunction, op O) ir.AtomicFuncti
 // walkRayQueryFunction walks the expression handles of a ray-query function.
 func walkRayQueryFunction[O handleOp](fun ir.RayQueryFunction, op O) ir.RayQueryFunction {
 	switch r := fun.(type) {
-	case nil, ir.RayQueryTerminate, ir.RayQueryConfirmIntersection:
+	case nil, ir.RayQueryBegin, ir.RayQueryTerminate, ir.RayQueryConfirmIntersection:
 		return fun
 	case ir.RayQueryInitialize:
 		r.AccelerationStructure = op.handle(r.AccelerationStructure)

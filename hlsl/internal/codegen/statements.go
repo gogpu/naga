@@ -2171,6 +2171,9 @@ func (w *Writer) writeWorkGroupUniformLoadStatement(s ir.StmtWorkGroupUniformLoa
 // writeRayQueryStatement writes a ray query statement.
 func (w *Writer) writeRayQueryStatement(s ir.StmtRayQuery) error {
 	switch f := s.Fun.(type) {
+	case ir.RayQueryBegin:
+		// Nothing tracks the state of the query.
+		return nil
 	case ir.RayQueryInitialize:
 		return w.writeRayQueryInitialize(s.Query, f)
 	case ir.RayQueryProceed:
